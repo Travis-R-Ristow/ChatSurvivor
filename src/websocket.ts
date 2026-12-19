@@ -48,6 +48,7 @@ type ZombieEntity = {
 type SyncEntitiesRequest = {
   type: "syncEntities";
   entities: ZombieEntity[];
+  slowActive: boolean;
 };
 
 type ZombieInputRequest = {
@@ -291,6 +292,10 @@ function isSyncEntitiesRequest(message: Record<string, unknown>): message is Syn
     if (!isZombieEntity(entity)) {
       return false;
     }
+  }
+
+  if (typeof message.slowActive !== "boolean") {
+    return false;
   }
 
   return true;
@@ -558,6 +563,7 @@ function broadcastEntities(room: Room, request: SyncEntitiesRequest): void {
   const entityMessage = JSON.stringify({
     type: "entityState",
     entities: request.entities,
+    slowActive: request.slowActive,
   });
   roomEntitySnapshots.set(room.joinCode, entityMessage);
 

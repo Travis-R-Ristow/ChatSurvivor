@@ -9,6 +9,7 @@ import {
   POWERUP_ACTIVATION_KEY,
   POWERUP_PUSHBACK_DISTANCE,
   POWERUP_PUSHBACK_RADIUS,
+  POWERUP_SLOW_RADIUS,
   POWERUP_TYPE_PUSHBACK,
   POWERUP_TYPE_SLOW,
   POWERUP_TYPE_SPEED,
@@ -16,6 +17,8 @@ import {
   SURVIVOR_INVULNERABILITY_MS,
   SURVIVOR_MAX_HEARTS,
   SURVIVOR_SPEED_BOOST_MULTIPLIER,
+  ZOMBIE_MOVEMENT_SPEED,
+  ZOMBIE_SLOW_MULTIPLIER,
 } from "./game/constants.js";
 import {
   createWorldModel,
@@ -30,7 +33,7 @@ import { createInputController } from "./game/input.js";
 import { createRenderer } from "./game/renderer.js";
 import { createZombieManager } from "./game/zombies.js";
 import { createPowerUpManager } from "./game/powerups.js";
-import { createOptimisticZombie } from "./game/prediction.js";
+import { createLocalZombie } from "./game/local-zombie.js";
 import { createRemoteEntitySmoother } from "./game/remote-entities.js";
 
 const canvas = document.querySelector("#game");
@@ -60,7 +63,7 @@ const worldModel = createWorldModel();
 const input = createInputController();
 const zombieManager = createZombieManager();
 const powerUpManager = createPowerUpManager();
-const localZombie = createOptimisticZombie();
+const localZombie = createLocalZombie();
 const remoteSmoother = createRemoteEntitySmoother();
 
 let activeSocket;
@@ -72,6 +75,7 @@ let gameState = GAME_STATE_MAIN_MENU;
 let survivorWorldX = 0;
 let survivorWorldY = 0;
 let survivorHearts = SURVIVOR_MAX_HEARTS;
+let zombieSlowActive = false;
 let survivorInvulnerableUntil = 0;
 let lastFrameAt = performance.now();
 let lastSurvivorStateSyncAt = 0;
@@ -156,6 +160,7 @@ function sendEntities(force) {
   activeSocket.send(JSON.stringify({
     type: "syncEntities",
     entities: zombieManager.snapshot(),
+    slowActive: powerUpManager.isEffectActive(POWERUP_TYPE_SLOW, now),
   }));
   lastEntitiesSyncAt = now;
 }
@@ -473,10 +478,11 @@ function connectRoom(joinCode, role, survivorAuthToken) {
     if (message.type === "entityState") {
       if (activeRole === "zombie") {
         remoteSmoother.syncZombies(message.entities, assignedZombieId);
+        zombieSlowActive = message.slowActive === true;
         const ownAuthoritative = message.entities.find((zombie) => zombie.id === assignedZombieId);
 
         if (ownAuthoritative) {
-          localZombie.reconcile(ownAuthoritative.x, ownAuthoritative.y);
+          localZombie.reconcileAuthoritative(ownAuthoritative.x, ownAuthoritative.y);
         }
       }
 
@@ -609,6 +615,7 @@ function resetSession() {
   survivorWorldY = 0;
   survivorHearts = SURVIVOR_MAX_HEARTS;
   survivorInvulnerableUntil = 0;
+  zombieSlowActive = false;
   lastSurvivorStateSyncAt = 0;
   lastSentSurvivorX = 0;
   lastSentSurvivorY = 0;
@@ -660,6 +667,27 @@ function applyCameraDeadzone(targetX, targetY) {
 
 function updateSurvivorCamera() {
   applyCameraDeadzone(survivorWorldX, survivorWorldY);
+}
+
+function resolveZombieSpeed() {
+  if (!zombieSlowActive) {
+    return ZOMBIE_MOVEMENT_SPEED;
+  }
+
+  const survivor = remoteSmoother.getSurvivorPosition();
+
+  if (!survivor) {
+    return ZOMBIE_MOVEMENT_SPEED;
+  }
+
+  const self = localZombie.getPosition();
+  const distanceToSurvivor = Math.hypot(self.x - survivor.x, self.y - survivor.y);
+
+  if (distanceToSurvivor <= POWERUP_SLOW_RADIUS) {
+    return ZOMBIE_MOVEMENT_SPEED * ZOMBIE_SLOW_MULTIPLIER;
+  }
+
+  return ZOMBIE_MOVEMENT_SPEED;
 }
 
 function updateZombieCamera() {
@@ -722,8 +750,7 @@ function tick(now) {
     } else if (activeRole === "zombie") {
       sendZombieInput();
       const direction = input.getDirectionAxis();
-      localZombie.predict(worldModel, direction.x, direction.y, deltaSeconds);
-      localZombie.smooth(deltaSeconds);
+      localZombie.move(worldModel, direction.x, direction.y, resolveZombieSpeed(), deltaSeconds);
       remoteSmoother.advance(deltaSeconds);
       updateZombieCamera();
     }
