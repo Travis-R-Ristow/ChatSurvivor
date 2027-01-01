@@ -86,7 +86,6 @@ const pauseSubtitle = document.querySelector('#pause-subtitle');
 const pauseResumeButton = document.querySelector('#pause-resume-button');
 const pauseLeaveButton = document.querySelector('#pause-leave-button');
 const pauseToggleButton = document.querySelector('#pause-toggle-button');
-const feedbackWidget = document.querySelector('.menu-feedback-button');
 const feedbackLoadingIndicator = document.querySelector('#feedback-loading-indicator');
 const lt3WidgetScript = document.querySelector('#lt3-widget-script');
 const gameShell = document.querySelector('.game-shell');
@@ -1063,14 +1062,6 @@ function showError(message) {
   showMenuStatus(message);
 }
 
-function isFeedbackWidgetReady() {
-  if (!feedbackWidget) {
-    return false;
-  }
-
-  return feedbackWidget.children.length > 0;
-}
-
 function hideFeedbackLoadingIndicator() {
   if (!feedbackLoadingIndicator) {
     return;
@@ -1080,33 +1071,22 @@ function hideFeedbackLoadingIndicator() {
 }
 
 function initializeFeedbackWidgetLoadingState() {
-  if (!feedbackWidget || !feedbackLoadingIndicator) {
+  if (!feedbackLoadingIndicator || !lt3WidgetScript) {
     return;
   }
 
-  if (isFeedbackWidgetReady()) {
+  if (document.readyState === 'complete') {
     hideFeedbackLoadingIndicator();
     return;
   }
 
   feedbackLoadingIndicator.hidden = false;
-  const observer = new MutationObserver(() => {
-    if (!isFeedbackWidgetReady()) {
-      return;
-    }
-
+  lt3WidgetScript.addEventListener('load', hideFeedbackLoadingIndicator, { once: true });
+  lt3WidgetScript.addEventListener('error', () => {
     hideFeedbackLoadingIndicator();
-    observer.disconnect();
-  });
-  observer.observe(feedbackWidget, { childList: true, subtree: true });
-
-  if (lt3WidgetScript) {
-    lt3WidgetScript.addEventListener('load', () => {
-      if (isFeedbackWidgetReady()) {
-        hideFeedbackLoadingIndicator();
-      }
-    }, { once: true });
-  }
+    console.error('Unable to load the feedback widget.');
+  }, { once: true });
+  window.addEventListener('load', hideFeedbackLoadingIndicator, { once: true });
 }
 
 async function joinZombieRoom(joinCode, reportThroughInput) {
