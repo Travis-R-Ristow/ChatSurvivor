@@ -55,6 +55,26 @@ import { createRoomCodeUiController } from './game/room-code-ui.js';
 import { dispatchMessageByType } from './game/message-dispatch.js';
 import { createToastController } from './game/toast-ui.js';
 import { emitModHook } from './game/mod-hooks.js';
+import {
+  createActiveSettingsChanges,
+  createDefaultUserSettings,
+  loadUserSettings
+} from './game/user-settings.js';
+import { createSettingsUi } from './game/settings-ui.js';
+
+let userSettingsProfile;
+let userSettingsLoadError;
+let userSettingsStorage;
+
+try {
+  userSettingsStorage = window.localStorage;
+  userSettingsProfile = loadUserSettings(userSettingsStorage);
+} catch (error) {
+  userSettingsProfile = createDefaultUserSettings();
+  userSettingsLoadError = error;
+}
+
+refreshModRuntimeFromLocalConfig(createActiveSettingsChanges(userSettingsProfile));
 
 const canvas = document.querySelector('#game');
 const mainMenu = document.querySelector('#main-menu');
@@ -92,6 +112,16 @@ const pauseLeaveButton = document.querySelector('#pause-leave-button');
 const pauseToggleButton = document.querySelector('#pause-toggle-button');
 const feedbackLoadingIndicator = document.querySelector('#feedback-loading-indicator');
 const lt3WidgetScript = document.querySelector('#lt3-widget-script');
+const settingsOpenButton = document.querySelector('#settings-open-button');
+const settingsDialog = document.querySelector('#settings-dialog');
+const settingsForm = document.querySelector('#settings-form');
+const settingsFields = document.querySelector('#settings-fields');
+const settingsUseDefaults = document.querySelector('#settings-use-defaults');
+const settingsToast = document.querySelector('#settings-toast');
+const settingsImportButton = document.querySelector('#settings-import-button');
+const settingsExportButton = document.querySelector('#settings-export-button');
+const settingsImportInput = document.querySelector('#settings-import-input');
+const settingsCloseButton = document.querySelector('#settings-close-button');
 const gameShell = document.querySelector('.game-shell');
 const pauseUiElements = {
   pauseOverlay,
@@ -112,6 +142,28 @@ const localZombie = createLocalZombie();
 const remoteSmoother = createRemoteEntitySmoother();
 const roomCodeUi = createRoomCodeUiController(roomCodeLabel, roomCodeValue);
 const toastController = createToastController(gameToast);
+const settingsUi = createSettingsUi({
+  dialog: settingsDialog,
+  form: settingsForm,
+  fieldsContainer: settingsFields,
+  useDefaultsInput: settingsUseDefaults,
+  toast: settingsToast,
+  importButton: settingsImportButton,
+  exportButton: settingsExportButton,
+  importInput: settingsImportInput,
+  openButton: settingsOpenButton,
+  closeButton: settingsCloseButton,
+  storage: userSettingsStorage,
+  initialProfile: userSettingsProfile,
+  onApply(profile) {
+    userSettingsProfile = profile;
+    refreshModRuntimeFromLocalConfig(createActiveSettingsChanges(profile));
+    resetWorldModel(worldModel);
+    resetWorldModel(menuPreviewWorldModel);
+    clearMenuStatus();
+    renderCurrentFrame();
+  }
+});
 
 let activeSocket;
 let activeJoinCode;
@@ -446,7 +498,7 @@ function sendRuntimeConfigState() {
     return false;
   }
 
-  refreshModRuntimeFromLocalConfig();
+  refreshModRuntimeFromLocalConfig(createActiveSettingsChanges(userSettingsProfile));
   activeSocket.send(
     JSON.stringify({
       type: 'syncRuntimeConfig',
@@ -1047,6 +1099,10 @@ function applyGameState() {
   powerUpsHud.hidden = !isInGame;
   effectsHud.hidden = !(isInGame && activeRole === 'survivor');
   gameOverPanel.hidden = !isGameOver;
+  settingsOpenButton.hidden = !isMainMenu;
+  if (!isMainMenu) {
+    settingsUi.close();
+  }
   updatePauseUi(pauseUiElements, {
     isInGame,
     isPaused,
@@ -1238,7 +1294,9 @@ function resetSession() {
   remoteSmoother.reset();
   updateInventoryHud(powerUpSlots, []);
   updateEffectsHudUi(effectTimers, powerUpManager.getActiveEffects(Date.now()));
+  refreshModRuntimeFromLocalConfig(createActiveSettingsChanges(userSettingsProfile));
   resetWorldModel(worldModel);
+  resetWorldModel(menuPreviewWorldModel);
   roomCodeUi.reset();
 }
 
@@ -1562,6 +1620,11 @@ function tick(now) {
   lastFrameAt = now;
   const deltaSeconds = deltaMilliseconds / 1000;
 
+  if (settingsDialog.open) {
+    requestAnimationFrame(tick);
+    return;
+  }
+
   if (gameState === GAME_STATE_IN_GAME) {
     if (!isPaused && activeRole === 'survivor') {
       runSurvivorTick(deltaSeconds);
@@ -1666,7 +1729,7 @@ if (pauseResyncButton) {
     }
 
     if (!sendRuntimeConfigState()) {
-      showError('Could not resync mods');
+      showError('Could not resync client config');
       return;
     }
 
@@ -1674,7 +1737,7 @@ if (pauseResyncButton) {
     sendSurvivorState(true);
     sendEntities(true);
     sendZombieSelfStates(true);
-    showGameToast('Clients and mod settings resynced.', 'info', 3200);
+    showGameToast('Clients and config resynced.', 'info', 3200);
   });
 }
 
@@ -1785,3 +1848,7 @@ renderCurrentFrame();
 initializeFeedbackWidgetLoadingState();
 attemptZombieAutoJoinFromUrl();
 requestAnimationFrame(tick);
+
+if (userSettingsLoadError) {
+  showMenuStatus(userSettingsLoadError.message);
+}

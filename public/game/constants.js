@@ -48,6 +48,14 @@ export let REMOTE_ENTITY_BROADCAST_INTERVAL_MS = GAME_CONFIG.networking.remoteEn
 export let ZOMBIE_SELF_STATE_BROADCAST_INTERVAL_MS = GAME_CONFIG.networking.zombieSelfStateBroadcastIntervalMs;
 export let ZOMBIE_DRIFT_SNAP_DISTANCE = GAME_CONFIG.zombie.driftSnapDistance;
 export let REMOTE_SMOOTHING_RATE = GAME_CONFIG.networking.remoteSmoothingRate;
+export let WORLD_OPEN_COLOR = MOD_RUNTIME_DEFAULTS.worldOpenColor;
+export let WORLD_WALL_COLOR = MOD_RUNTIME_DEFAULTS.worldWallColor;
+export let SURVIVOR_COLOR = MOD_RUNTIME_DEFAULTS.survivorColor;
+export let ZOMBIE_COLOR = MOD_RUNTIME_DEFAULTS.zombieColor;
+export let PUSHBACK_COLOR = MOD_RUNTIME_DEFAULTS.pushbackColor;
+export let SLOW_COLOR = MOD_RUNTIME_DEFAULTS.slowColor;
+export let SPEED_COLOR = MOD_RUNTIME_DEFAULTS.speedColor;
+export let SHIELD_COLOR = MOD_RUNTIME_DEFAULTS.shieldColor;
 
 function readRuntimeConfig() {
   return {
@@ -94,6 +102,14 @@ function readRuntimeConfig() {
     zombieSelfStateBroadcastIntervalMs: ZOMBIE_SELF_STATE_BROADCAST_INTERVAL_MS,
     zombieDriftSnapDistance: ZOMBIE_DRIFT_SNAP_DISTANCE,
     remoteSmoothingRate: REMOTE_SMOOTHING_RATE,
+    worldOpenColor: WORLD_OPEN_COLOR,
+    worldWallColor: WORLD_WALL_COLOR,
+    survivorColor: SURVIVOR_COLOR,
+    zombieColor: ZOMBIE_COLOR,
+    pushbackColor: PUSHBACK_COLOR,
+    slowColor: SLOW_COLOR,
+    speedColor: SPEED_COLOR,
+    shieldColor: SHIELD_COLOR,
   };
 }
 
@@ -189,6 +205,14 @@ function resetRuntimeConfigToDefaults() {
   ZOMBIE_SELF_STATE_BROADCAST_INTERVAL_MS = MOD_RUNTIME_DEFAULTS.zombieSelfStateBroadcastIntervalMs;
   ZOMBIE_DRIFT_SNAP_DISTANCE = MOD_RUNTIME_DEFAULTS.zombieDriftSnapDistance;
   REMOTE_SMOOTHING_RATE = MOD_RUNTIME_DEFAULTS.remoteSmoothingRate;
+  WORLD_OPEN_COLOR = MOD_RUNTIME_DEFAULTS.worldOpenColor;
+  WORLD_WALL_COLOR = MOD_RUNTIME_DEFAULTS.worldWallColor;
+  SURVIVOR_COLOR = MOD_RUNTIME_DEFAULTS.survivorColor;
+  ZOMBIE_COLOR = MOD_RUNTIME_DEFAULTS.zombieColor;
+  PUSHBACK_COLOR = MOD_RUNTIME_DEFAULTS.pushbackColor;
+  SLOW_COLOR = MOD_RUNTIME_DEFAULTS.slowColor;
+  SPEED_COLOR = MOD_RUNTIME_DEFAULTS.speedColor;
+  SHIELD_COLOR = MOD_RUNTIME_DEFAULTS.shieldColor;
 }
 
 const runtimeConfigSetters = {
@@ -321,13 +345,51 @@ const runtimeConfigSetters = {
   remoteSmoothingRate(value) {
     REMOTE_SMOOTHING_RATE = value;
   },
+  worldOpenColor(value) {
+    WORLD_OPEN_COLOR = value;
+  },
+  worldWallColor(value) {
+    WORLD_WALL_COLOR = value;
+  },
+  survivorColor(value) {
+    SURVIVOR_COLOR = value;
+  },
+  zombieColor(value) {
+    ZOMBIE_COLOR = value;
+  },
+  pushbackColor(value) {
+    PUSHBACK_COLOR = value;
+  },
+  slowColor(value) {
+    SLOW_COLOR = value;
+  },
+  speedColor(value) {
+    SPEED_COLOR = value;
+  },
+  shieldColor(value) {
+    SHIELD_COLOR = value;
+  },
 };
 
-export function refreshModRuntimeFromLocalConfig() {
+export function refreshModRuntimeFromLocalConfig(userSettingsChanges = {}) {
+  resetRuntimeConfigToDefaults();
+
+  for (const [key, value] of Object.entries(userSettingsChanges)) {
+    const setter = runtimeConfigSetters[key];
+
+    if (typeof setter !== "function") {
+      throw new TypeError(`Unknown user setting: ${key}`);
+    }
+
+    setter(value);
+  }
+
   const localConfig = readLocalModConfig();
 
   for (const [key, value] of Object.entries(localConfig)) {
-    runtimeConfigSetters[key](value);
+    if (value !== MOD_RUNTIME_DEFAULTS[key]) {
+      runtimeConfigSetters[key](value);
+    }
   }
 }
 

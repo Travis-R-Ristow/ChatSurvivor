@@ -3,25 +3,26 @@ import {
   POWERUP_PUSHBACK_RADIUS,
   POWERUP_SHIELD_RADIUS,
   POWERUP_SLOW_RADIUS,
+  PUSHBACK_COLOR,
+  SHIELD_COLOR,
+  SLOW_COLOR,
+  SPEED_COLOR,
+  SURVIVOR_COLOR,
+  WORLD_OPEN_COLOR,
+  WORLD_WALL_COLOR,
+  ZOMBIE_COLOR,
 } from "./constants.js";
 
-const OPEN_SPACE_COLOR = [0.11, 0.13, 0.17];
-const BLOCKED_SPACE_COLOR = [0.33, 0.38, 0.47];
-const SURVIVOR_COLOR = [0.91, 0.28, 0.34];
-const SURVIVOR_FLASH_COLOR = [0.98, 0.98, 1.0];
-const ZOMBIE_COLOR = [0.45, 0.82, 0.42];
-const POWERUP_COLORS = {
-  pushback: [0.98, 0.45, 0.10],
-  slow: [0.23, 0.51, 0.96],
-  speed: [0.92, 0.70, 0.05],
-  shield: [0.66, 0.33, 0.97],
-};
+const FLASH_COLOR = [0.98, 0.98, 1.0];
+const SELF_HIGHLIGHT_COLOR = FLASH_COLOR;
 const POWERUP_DEFAULT_COLOR = [0.98, 0.70, 0.13];
-const SELF_HIGHLIGHT_COLOR = [0.98, 0.98, 1.0];
-const SHIELD_RING_COLOR = [0.66, 0.33, 0.97];
-const PUSHBACK_RING_COLOR = [0.98, 0.45, 0.10];
-const SLOW_AOE_RING_COLOR = [0.23, 0.51, 0.96];
-const SPEED_AURA_RING_COLOR = [0.92, 0.70, 0.05];
+
+function hexToWebGlColor(value) {
+  const red = Number.parseInt(value.slice(1, 3), 16) / 255;
+  const green = Number.parseInt(value.slice(3, 5), 16) / 255;
+  const blue = Number.parseInt(value.slice(5, 7), 16) / 255;
+  return [red, green, blue];
+}
 
 function resolveEntityColor(entity) {
   if (entity.kind === "survivor") {
@@ -39,17 +40,24 @@ function resolveEntityColor(entity) {
       const elapsedFraction = 1 - remainingMs / invulnerabilityWindowMs;
       const flashPeriodMs = 80 + Math.max(0, Math.min(1, elapsedFraction)) * 220;
       const flashOn = Math.floor(now / flashPeriodMs) % 2 === 0;
-      return flashOn ? SURVIVOR_FLASH_COLOR : SURVIVOR_COLOR;
+      return flashOn ? FLASH_COLOR : hexToWebGlColor(SURVIVOR_COLOR);
     }
 
-    return SURVIVOR_COLOR;
+    return hexToWebGlColor(SURVIVOR_COLOR);
   }
 
   if (entity.kind === "powerup") {
-    return POWERUP_COLORS[entity.powerupType] || POWERUP_DEFAULT_COLOR;
+    const colorByType = {
+      pushback: PUSHBACK_COLOR,
+      slow: SLOW_COLOR,
+      speed: SPEED_COLOR,
+      shield: SHIELD_COLOR,
+    };
+    const color = colorByType[entity.powerupType];
+    return color ? hexToWebGlColor(color) : POWERUP_DEFAULT_COLOR;
   }
 
-  return ZOMBIE_COLOR;
+  return hexToWebGlColor(ZOMBIE_COLOR);
 }
 
 function isFiniteNumber(value) {
@@ -234,7 +242,9 @@ export function createRenderer(canvas) {
       const width = canvas.width;
       const height = canvas.height;
       context.viewport(0, 0, width, height);
-      context.clearColor(OPEN_SPACE_COLOR[0], OPEN_SPACE_COLOR[1], OPEN_SPACE_COLOR[2], 1);
+      const openSpaceColor = hexToWebGlColor(WORLD_OPEN_COLOR);
+      const blockedSpaceColor = hexToWebGlColor(WORLD_WALL_COLOR);
+      context.clearColor(openSpaceColor[0], openSpaceColor[1], openSpaceColor[2], 1);
       context.clear(context.COLOR_BUFFER_BIT);
 
       for (const chunk of chunks) {
@@ -262,7 +272,7 @@ export function createRenderer(canvas) {
               const isOnScreen = x + tileSize > 0 && x < width && y + tileSize > 0 && y < height;
 
               if (isOnScreen) {
-                fillRect(x, height - y - tileSize, tileSize, tileSize, BLOCKED_SPACE_COLOR);
+                fillRect(x, height - y - tileSize, tileSize, tileSize, blockedSpaceColor);
               }
             }
 
@@ -311,7 +321,7 @@ export function createRenderer(canvas) {
             ringRadius,
             8,
             thickness,
-            SHIELD_RING_COLOR,
+            hexToWebGlColor(SHIELD_COLOR),
           );
         }
 
@@ -326,7 +336,7 @@ export function createRenderer(canvas) {
             ringRadius,
             40,
             thickness,
-            SLOW_AOE_RING_COLOR,
+            hexToWebGlColor(SLOW_COLOR),
           );
         }
 
@@ -341,7 +351,7 @@ export function createRenderer(canvas) {
             tileSize,
             entity.speedDirectionX ?? 0,
             entity.speedDirectionY ?? 0,
-            SPEED_AURA_RING_COLOR,
+            hexToWebGlColor(SPEED_COLOR),
           );
         }
 
@@ -363,7 +373,7 @@ export function createRenderer(canvas) {
             ringRadius,
             40,
             thickness,
-            PUSHBACK_RING_COLOR,
+            hexToWebGlColor(PUSHBACK_COLOR),
           );
         }
       }

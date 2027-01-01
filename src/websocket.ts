@@ -214,6 +214,14 @@ const runtimeConfigStringKeys = new Set([
   "powerupTypeSlow",
   "powerupTypeSpeed",
   "powerupTypeShield",
+  "worldOpenColor",
+  "worldWallColor",
+  "survivorColor",
+  "zombieColor",
+  "pushbackColor",
+  "slowColor",
+  "speedColor",
+  "shieldColor",
 ]);
 let zombieSequence = 0;
 
@@ -645,6 +653,13 @@ function isRuntimeConfigChanges(value: unknown): value is Record<string, number 
       typeof setting !== "string" ||
       setting.length === 0 ||
       setting.length > 32
+    ) {
+      return false;
+    }
+
+    if (
+      key.endsWith("Color") &&
+      !/^#[0-9a-f]{6}$/i.test(setting)
     ) {
       return false;
     }

@@ -104,13 +104,13 @@
           type="button"
           hidden
         >
-          Resync Clients &amp; Mods
+          Resync Clients &amp; Config
         </button>
         <p class="pause-mods-note">
           Mod tip: press <strong>F12</strong> to open DevTools, then press
           <strong>F12</strong> again to close and return to the game. Use
-          <strong>Resync Clients &amp; Mods</strong> after updating in-memory
-          host values.
+          <strong>Resync Clients &amp; Config</strong> after updating host
+          settings or in-memory mod values.
         </p>
         <button id="pause-leave-button" class="pause-leave-button" type="button" hidden>
           Leave to Menu
@@ -129,6 +129,9 @@
       </button>
 
       <div class="menu-top-actions">
+        <button id="settings-open-button" class="menu-settings-button" type="button">
+          Settings
+        </button>
         <a class="menu-info-top-link" href="info.html">
           Modding & anti-cheat
         </a>
@@ -202,6 +205,51 @@
           </p>
         </section>
       </section>
+
+      <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
+        <form id="settings-form" class="settings-panel" method="dialog">
+          <header class="settings-header">
+            <div>
+              <p class="settings-kicker">Local profile</p>
+              <h2 id="settings-title" class="settings-title">Game Settings</h2>
+            </div>
+            <button
+              id="settings-close-button"
+              class="settings-close-button"
+              type="button"
+              aria-label="Close settings"
+            >
+              ×
+            </button>
+          </header>
+
+          <label class="settings-default-toggle">
+            <span>
+              <strong>Use default settings</strong>
+              <small>Your custom settings stay saved while defaults are active.</small>
+            </span>
+            <input id="settings-use-defaults" name="useDefaults" type="checkbox" />
+          </label>
+
+          <div id="settings-fields" class="settings-fields"></div>
+          <div id="settings-toast" class="settings-toast" role="alert" hidden></div>
+
+          <footer class="settings-footer">
+            <div class="settings-transfer-actions">
+              <button id="settings-import-button" class="settings-secondary-button" type="button">
+                Import
+              </button>
+              <button id="settings-export-button" class="settings-secondary-button" type="button">
+                Export
+              </button>
+              <input id="settings-import-input" type="file" accept="application/json,.json" hidden />
+            </div>
+            <button class="primary-button settings-apply-button" type="submit">
+              Apply Settings
+            </button>
+          </footer>
+        </form>
+      </dialog>
 
       <section
         id="zombie-lobby"

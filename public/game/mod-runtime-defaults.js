@@ -42,4 +42,12 @@ export const MOD_RUNTIME_DEFAULTS = Object.freeze({
   zombieSelfStateBroadcastIntervalMs: 1000 / 60,
   zombieDriftSnapDistance: 60,
   remoteSmoothingRate: 18,
+  worldOpenColor: "#1c212b",
+  worldWallColor: "#546178",
+  survivorColor: "#e84757",
+  zombieColor: "#73d16b",
+  pushbackColor: "#fa731a",
+  slowColor: "#3b82f6",
+  speedColor: "#ebb312",
+  shieldColor: "#a854f7",
 });
