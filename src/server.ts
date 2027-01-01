@@ -57,6 +57,7 @@ export function createApplication(publicDirectory: string): Express {
     });
   });
 
+  application.use("/vanilla", express.static(publicDirectory));
   application.use(express.static(publicDirectory));
   return application;
 }

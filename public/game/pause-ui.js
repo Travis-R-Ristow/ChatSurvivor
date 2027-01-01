@@ -3,6 +3,7 @@ export function updatePauseUi(elements, state) {
 
   elements.pauseOverlay.hidden = !isPausedGame;
   elements.pauseResumeButton.hidden = !(isPausedGame && state.activeRole === "survivor");
+  elements.pauseLeaveButton.hidden = !isPausedGame;
   elements.pauseToggleButton.hidden = !(state.isInGame && state.activeRole === "survivor");
 
   if (isPausedGame) {

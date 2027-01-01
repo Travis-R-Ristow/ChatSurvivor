@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en" class="info-page-root">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chat Survivors • Survivor Modding & Anti-Cheat</title>
+    <link rel="icon" type="image/png" href="/images/favicon.png" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="info-body">
+    <main class="info-page">
+      <header class="info-page-header">
+        <a class="info-back-link" href="./">← Back to menu</a>
+        <h1 class="info-page-title">Survivor Modding Docs</h1>
+        <p class="info-page-kicker">Browser-only modding guide (Chrome/Chromium Local Overrides).</p>
+      </header>
+
+      <nav class="info-nav" aria-label="Docs sections">
+        <div class="info-tab-list" role="tablist" aria-label="Docs tabs">
+          <button type="button" class="info-tab-button" data-tab-target="override-flow" role="tab">Override Flow</button>
+          <button type="button" class="info-tab-button" data-tab-target="role-limits" role="tab">Role Limits</button>
+          <button type="button" class="info-tab-button" data-tab-target="file-map" role="tab">File Map</button>
+          <button type="button" class="info-tab-button" data-tab-target="config-reference" role="tab">Config Reference</button>
+          <button type="button" class="info-tab-button" data-tab-target="hook-reference" role="tab">Hook Reference</button>
+        </div>
+      </nav>
+
+      <section id="override-flow" class="info-section info-tab-panel" data-tab-panel="override-flow" aria-labelledby="override-flow-title">
+        <h2 id="override-flow-title" class="info-section-title">Override Flow (Chrome)</h2>
+        <ol class="info-steps">
+          <li>
+            <strong>Open DevTools:</strong> press <strong>F12</strong>.
+          </li>
+          <li>
+            <strong>Enable Local Overrides:</strong> DevTools → Sources → Overrides → choose a local folder.
+          </li>
+          <li>
+            <strong>Create overrides:</strong> open each target file from this site and save your edited copy into Overrides.
+          </li>
+          <li>
+            <strong>Reload + test:</strong> hard reload after edits.
+          </li>
+          <li>
+            <strong>F12 behavior:</strong> if your overrides stop applying, reopen DevTools and reload. Keep DevTools open while actively testing.
+          </li>
+        </ol>
+      </section>
+
+      <section id="role-limits" class="info-section info-tab-panel" data-tab-panel="role-limits" aria-labelledby="role-limits-title" hidden>
+        <h2 id="role-limits-title" class="info-section-title">Role Limits: Survivor vs Zombie Mods</h2>
+        <ul class="info-list">
+          <li>
+            <strong>Survivor host mods change room gameplay:</strong> the Survivor host is authoritative for world/gameplay state.
+          </li>
+          <li>
+            <strong>Zombie mods are local-only:</strong> zombies can send movement input only. They cannot authoritatively set world, health, inventory, pause, or game-over state.
+          </li>
+          <li>
+            <strong>Zombies do not need host mods installed:</strong> they join normally and consume streamed authority state.
+          </li>
+        </ul>
+        <aside class="info-boundary">
+          <strong>Security boundary:</strong> this constrains <em>zombie-side</em> cheating in-room. A malicious Survivor host still controls authority in their own room.
+        </aside>
+      </section>
+
+      <section id="file-map" class="info-section info-tab-panel" data-tab-panel="file-map" aria-labelledby="file-map-title" hidden>
+        <h2 id="file-map-title" class="info-section-title">File Map (What to Override)</h2>
+        <table class="info-table">
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Purpose</th>
+              <th>Affects</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>public/game/mod-config.js</code></td>
+              <td>Single tuning/config surface (recommended start point).</td>
+              <td>Survivor host balance + timings + ranges</td>
+            </tr>
+            <tr>
+              <td><code>public/game/powerups.js</code></td>
+              <td>Spawn, pickup, inventory, activation and effect lifecycle.</td>
+              <td>Survivor host gameplay behavior</td>
+            </tr>
+            <tr>
+              <td><code>public/game/zombies.js</code></td>
+              <td>Spawn placement, movement integration, push/relocate behavior.</td>
+              <td>Survivor host authoritative zombie simulation</td>
+            </tr>
+            <tr>
+              <td><code>public/game/renderer.js</code></td>
+              <td>Visual rendering only (auras, rings, screen presentation).</td>
+              <td>Local visuals (host or zombie client)</td>
+            </tr>
+            <tr>
+              <td><code>public/main.js</code></td>
+              <td>High-level wiring, network flow, menu/HUD orchestration.</td>
+              <td>Client flow; edit carefully</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="config-reference" class="info-section info-tab-panel" data-tab-panel="config-reference" aria-labelledby="config-reference-title" hidden>
+        <h2 id="config-reference-title" class="info-section-title">Config Reference: <code>mod-config.js</code></h2>
+        <p class="info-paragraph">
+          Every key below maps directly to exported constants used by runtime systems.
+        </p>
+
+        <h3 class="info-subheading">states</h3>
+        <table class="info-table">
+          <thead><tr><th>Key</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>mainMenu</code></td><td>Main menu state identifier.</td></tr>
+            <tr><td><code>zombieLobby</code></td><td>Zombie join-lobby state identifier.</td></tr>
+            <tr><td><code>inGame</code></td><td>Active gameplay state identifier.</td></tr>
+            <tr><td><code>gameOver</code></td><td>Game-over state identifier.</td></tr>
+          </tbody>
+        </table>
+
+        <h3 class="info-subheading">world</h3>
+        <table class="info-table">
+          <thead><tr><th>Key</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>chunkDeleteDelayMs</code></td><td>Delay before unloaded chunks are removed.</td></tr>
+            <tr><td><code>defaultChunkSize</code></td><td>World chunk size in world units.</td></tr>
+            <tr><td><code>defaultChunkGridSize</code></td><td>Tile count per chunk edge.</td></tr>
+            <tr><td><code>defaultTileSize</code></td><td>Tile size in world units.</td></tr>
+            <tr><td><code>wallDensityPercent</code></td><td>Procedural wall fill percentage.</td></tr>
+            <tr><td><code>keepPaddingChunks</code></td><td>How many extra chunks to keep around the camera.</td></tr>
+            <tr><td><code>losRayRadiusTiles</code></td><td>Line-of-sight raycast radius in tiles.</td></tr>
+          </tbody>
+        </table>
+
+        <h3 class="info-subheading">survivor</h3>
+        <table class="info-table">
+          <thead><tr><th>Key</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>movementSpeed</code></td><td>Base survivor movement speed.</td></tr>
+            <tr><td><code>maxHearts</code></td><td>Starting/max survivor health.</td></tr>
+            <tr><td><code>invulnerabilityMs</code></td><td>Post-hit invulnerability duration.</td></tr>
+            <tr><td><code>contactTileFraction</code></td><td>Zombie contact distance factor (tile-relative).</td></tr>
+            <tr><td><code>contactBounceDistance</code></td><td>Bounce-back distance when survivor is hit.</td></tr>
+            <tr><td><code>speedBoostMultiplier</code></td><td>Multiplier while speed effect is active.</td></tr>
+          </tbody>
+        </table>
+
+        <h3 class="info-subheading">zombie</h3>
+        <table class="info-table">
+          <thead><tr><th>Key</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>movementSpeed</code></td><td>Base zombie movement speed.</td></tr>
+            <tr><td><code>spawnScreenFractionMin</code></td><td>Minimum spawn distance as viewport fraction.</td></tr>
+            <tr><td><code>spawnScreenFractionMax</code></td><td>Maximum spawn distance as viewport fraction.</td></tr>
+            <tr><td><code>slowMultiplier</code></td><td>Speed multiplier while affected by slow effect.</td></tr>
+            <tr><td><code>driftSnapDistance</code></td><td>Drift correction snap distance threshold.</td></tr>
+          </tbody>
+        </table>
+
+        <h3 class="info-subheading">entity</h3>
+        <table class="info-table">
+          <thead><tr><th>Key</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>movableZoneFraction</code></td><td>Camera deadzone fraction before camera follows.</td></tr>
+            <tr><td><code>sizeTileFraction</code></td><td>Entity collision/visual size as tile fraction.</td></tr>
+          </tbody>
+        </table>
+
+        <h3 class="info-subheading">powerups</h3>
+        <table class="info-table">
+          <thead><tr><th>Key</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>spawnMinMs</code></td><td>Minimum spawn interval for ground power-ups.</td></tr>
+            <tr><td><code>spawnMaxMs</code></td><td>Maximum spawn interval for ground power-ups.</td></tr>
+            <tr><td><code>maxHeld</code></td><td>Maximum inventory slots.</td></tr>
+            <tr><td><code>pickupTileFraction</code></td><td>Pickup radius factor relative to tile size.</td></tr>
+            <tr><td><code>activationKey</code></td><td>Keyboard key used to activate held power-up.</td></tr>
+            <tr><td><code>types.pushback</code></td><td>Pushback power-up identifier string.</td></tr>
+            <tr><td><code>types.slow</code></td><td>Slow power-up identifier string.</td></tr>
+            <tr><td><code>types.speed</code></td><td>Speed power-up identifier string.</td></tr>
+            <tr><td><code>types.shield</code></td><td>Shield power-up identifier string.</td></tr>
+            <tr><td><code>speedBoostMs</code></td><td>Speed effect duration.</td></tr>
+            <tr><td><code>slowMs</code></td><td>Slow effect duration.</td></tr>
+            <tr><td><code>shieldMs</code></td><td>Shield effect duration.</td></tr>
+            <tr><td><code>slowRadius</code></td><td>Slow AoE radius around survivor.</td></tr>
+            <tr><td><code>pushbackRadius</code></td><td>Pushback effect radius.</td></tr>
+            <tr><td><code>pushbackEdgePadding</code></td><td>Extra boundary distance for push-to-ring behavior.</td></tr>
+            <tr><td><code>shieldRadius</code></td><td>Shield collision/effect radius.</td></tr>
+            <tr><td><code>shieldPushDistance</code></td><td>Per-tick push distance during active shield.</td></tr>
+            <tr><td><code>pushbackVisualMs</code></td><td>Pushback pulse visual duration.</td></tr>
+          </tbody>
+        </table>
+
+        <h3 class="info-subheading">networking</h3>
+        <table class="info-table">
+          <thead><tr><th>Key</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>worldSyncMinIntervalMs</code></td><td>Minimum interval between world sync payloads.</td></tr>
+            <tr><td><code>broadcastIntervalMs</code></td><td>Survivor state broadcast cadence.</td></tr>
+            <tr><td><code>remoteEntityBroadcastIntervalMs</code></td><td>Cadence for remote zombie snapshot stream.</td></tr>
+            <tr><td><code>zombieSelfStateBroadcastIntervalMs</code></td><td>Cadence for per-zombie self reconciliation stream.</td></tr>
+            <tr><td><code>remoteSmoothingRate</code></td><td>Client-side interpolation aggressiveness for remote entities.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="hook-reference" class="info-section info-tab-panel" data-tab-panel="hook-reference" aria-labelledby="hook-reference-title" hidden>
+        <h2 id="hook-reference-title" class="info-section-title">Hook Reference</h2>
+        <p class="info-paragraph">
+          Attach optional callbacks through <code>window.ChatSurvivorsModHooks</code>.
+        </p>
+        <table class="info-table">
+          <thead><tr><th>Hook</th><th>When it fires</th></tr></thead>
+          <tbody>
+            <tr><td><code>onRoomJoined(payload)</code></td><td>After a successful room join.</td></tr>
+            <tr><td><code>onRoomDisconnected(payload)</code></td><td>When the active room connection closes.</td></tr>
+            <tr><td><code>onPauseStateChanged(payload)</code></td><td>When pause state changes.</td></tr>
+            <tr><td><code>onPowerUpActivated(payload)</code></td><td>When survivor activates a held power-up.</td></tr>
+            <tr><td><code>onSurvivorDamaged(payload)</code></td><td>When survivor takes zombie contact damage.</td></tr>
+            <tr><td><code>onGameOver(payload)</code></td><td>When game transitions to game-over.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <footer class="info-next-steps" aria-labelledby="info-next-steps-title">
+        <h2 id="info-next-steps-title" class="info-section-title">Next steps</h2>
+        <p id="info-next-steps-hint" class="info-paragraph"></p>
+        <div id="info-next-steps-buttons" class="info-next-steps-buttons" aria-live="polite"></div>
+      </footer>
+    </main>
+    <script>
+      (() => {
+        const tabButtons = Array.from(document.querySelectorAll('.info-tab-button'));
+        const tabPanels = Array.from(document.querySelectorAll('.info-tab-panel'));
+        const nextStepsHint = document.querySelector('#info-next-steps-hint');
+        const nextStepsButtons = document.querySelector('#info-next-steps-buttons');
+
+        const nextStepActionsByTab = {
+          'override-flow': {
+            hint: 'After setup, move to the files you should edit first.',
+            actions: [
+              { type: 'tab', tabId: 'file-map', label: 'Open File Map' },
+              { type: 'tab', tabId: 'config-reference', label: 'Open Config Reference' },
+              { type: 'link', href: './', label: 'Back to Main Menu' },
+            ],
+          },
+          'role-limits': {
+            hint: 'Now map your idea to Survivor-host authority vs zombie local-only effects.',
+            actions: [
+              { type: 'tab', tabId: 'file-map', label: 'Open File Map' },
+              { type: 'tab', tabId: 'hook-reference', label: 'Open Hook Reference' },
+              { type: 'link', href: './', label: 'Back to Main Menu' },
+            ],
+          },
+          'file-map': {
+            hint: 'Pick the lowest-risk file first, then tune config before editing runtime flow.',
+            actions: [
+              { type: 'tab', tabId: 'config-reference', label: 'Open Config Reference' },
+              { type: 'tab', tabId: 'hook-reference', label: 'Open Hook Reference' },
+              { type: 'link', href: './', label: 'Back to Main Menu' },
+            ],
+          },
+          'config-reference': {
+            hint: 'After changing values, validate behavior in both Survivor and Zombie roles.',
+            actions: [
+              { type: 'tab', tabId: 'hook-reference', label: 'Open Hook Reference' },
+              { type: 'tab', tabId: 'override-flow', label: 'Recheck Override Flow' },
+              { type: 'link', href: './', label: 'Back to Main Menu' },
+            ],
+          },
+          'hook-reference': {
+            hint: 'Use hooks for observability, then return to config and tune gameplay.',
+            actions: [
+              { type: 'tab', tabId: 'config-reference', label: 'Open Config Reference' },
+              { type: 'tab', tabId: 'file-map', label: 'Open File Map' },
+              { type: 'link', href: './', label: 'Back to Main Menu' },
+            ],
+          },
+        };
+
+        if (tabButtons.length === 0 || tabPanels.length === 0) {
+          return;
+        }
+
+        function renderNextSteps(tabId) {
+          if (!nextStepsHint || !nextStepsButtons) {
+            return;
+          }
+
+          const definition = nextStepActionsByTab[tabId] ?? nextStepActionsByTab['override-flow'];
+          nextStepsHint.textContent = definition.hint;
+          nextStepsButtons.replaceChildren();
+
+          definition.actions.forEach((action) => {
+            if (action.type === 'tab') {
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'info-next-step-button';
+              button.textContent = action.label;
+              button.addEventListener('click', () => {
+                setActiveTab(action.tabId, true);
+              });
+              nextStepsButtons.append(button);
+              return;
+            }
+
+            const link = document.createElement('a');
+            link.className = 'info-next-step-button';
+            link.href = action.href;
+            link.textContent = action.label;
+            nextStepsButtons.append(link);
+          });
+        }
+
+        function setActiveTab(tabId, updateHash) {
+          tabButtons.forEach((button) => {
+            const isActive = button.dataset.tabTarget === tabId;
+            button.classList.toggle('active', isActive);
+            button.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            button.setAttribute('tabindex', isActive ? '0' : '-1');
+          });
+
+          tabPanels.forEach((panel) => {
+            panel.hidden = panel.dataset.tabPanel !== tabId;
+          });
+
+          renderNextSteps(tabId);
+
+          if (updateHash) {
+            window.history.replaceState({}, '', `#${tabId}`);
+          }
+        }
+
+        const initialHash = window.location.hash.replace('#', '');
+        const initialTab = tabPanels.some((panel) => panel.dataset.tabPanel === initialHash)
+          ? initialHash
+          : 'override-flow';
+
+        setActiveTab(initialTab, false);
+
+        tabButtons.forEach((button) => {
+          button.addEventListener('click', () => {
+            setActiveTab(button.dataset.tabTarget, true);
+          });
+        });
+
+        window.addEventListener('hashchange', () => {
+          const nextHash = window.location.hash.replace('#', '');
+
+          if (!tabPanels.some((panel) => panel.dataset.tabPanel === nextHash)) {
+            return;
+          }
+
+          setActiveTab(nextHash, false);
+        });
+      })();
+    </script>
+  </body>
+</html>

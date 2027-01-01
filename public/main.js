@@ -50,6 +50,8 @@ import {
 } from './game/hud-ui.js';
 import { createRoomCodeUiController } from './game/room-code-ui.js';
 import { dispatchMessageByType } from './game/message-dispatch.js';
+import { createToastController } from './game/toast-ui.js';
+import { emitModHook } from './game/mod-hooks.js';
 
 const canvas = document.querySelector('#game');
 const mainMenu = document.querySelector('#main-menu');
@@ -73,6 +75,7 @@ const effectsHud = document.querySelector('#effects');
 const effectTimers = Array.from(
   document.querySelectorAll('#effects .effect-timer')
 );
+const gameToast = document.querySelector('#game-toast');
 const gameOverPanel = document.querySelector('#game-over');
 const gameOverTitle = document.querySelector('#game-over-title');
 const gameOverSubtitle = document.querySelector('#game-over-subtitle');
@@ -81,13 +84,19 @@ const pauseOverlay = document.querySelector('#pause-overlay');
 const pauseTitle = document.querySelector('#pause-title');
 const pauseSubtitle = document.querySelector('#pause-subtitle');
 const pauseResumeButton = document.querySelector('#pause-resume-button');
+const pauseLeaveButton = document.querySelector('#pause-leave-button');
 const pauseToggleButton = document.querySelector('#pause-toggle-button');
+const modsToggleButton = document.querySelector('#mods-toggle-button');
+const feedbackWidget = document.querySelector('.menu-feedback-button');
+const feedbackLoadingIndicator = document.querySelector('#feedback-loading-indicator');
+const lt3WidgetScript = document.querySelector('#lt3-widget-script');
 const gameShell = document.querySelector('.game-shell');
 const pauseUiElements = {
   pauseOverlay,
   pauseTitle,
   pauseSubtitle,
   pauseResumeButton,
+  pauseLeaveButton,
   pauseToggleButton
 };
 const renderer = createRenderer(canvas);
@@ -99,6 +108,7 @@ const powerUpManager = createPowerUpManager();
 const localZombie = createLocalZombie();
 const remoteSmoother = createRemoteEntitySmoother();
 const roomCodeUi = createRoomCodeUiController(roomCodeLabel, roomCodeValue);
+const toastController = createToastController(gameToast);
 
 let activeSocket;
 let activeJoinCode;
@@ -108,6 +118,8 @@ let assignedZombieId;
 let gameState = GAME_STATE_MAIN_MENU;
 let isPaused = false;
 let pauseReason = 'manual';
+let pauseLeaveConfirmArmed = false;
+let pauseLeaveConfirmResetTimeout;
 let survivorWorldX = 0;
 let survivorWorldY = 0;
 let survivorHearts = SURVIVOR_MAX_HEARTS;
@@ -140,6 +152,7 @@ let menuPreviewDragPointerId;
 let menuPreviewDragLastX = 0;
 let menuPreviewDragLastY = 0;
 let menuPreviewDragLastTime = 0;
+let modsDetected = false;
 
 const ZOMBIE_RELOCATION_FALLBACK_INTERVAL_MS = 1000;
 const MENU_PREVIEW_CAMERA_SPEED_X = 18;
@@ -147,6 +160,8 @@ const MENU_PREVIEW_CAMERA_SPEED_Y = 11;
 const MENU_PREVIEW_DRAG_SENSITIVITY = 1.2;
 const MENU_PREVIEW_INERTIA_DAMPING = 2.2;
 const MENU_PREVIEW_MAX_FLICK_SPEED = 2400;
+const MOD_DETECTION_PROBE_PATHS = ['/main.js', '/game/constants.js'];
+const FORCE_MODS_OFF_PATH_PREFIX = '/vanilla';
 
 function isPushbackPulseActive(now) {
   return now < survivorPushbackPulseVisibleUntil;
@@ -207,13 +222,54 @@ function sendPauseState(paused, reason) {
   );
 }
 
+function resetPauseLeaveConfirmation() {
+  pauseLeaveConfirmArmed = false;
+
+  if (pauseLeaveConfirmResetTimeout) {
+    clearTimeout(pauseLeaveConfirmResetTimeout);
+    pauseLeaveConfirmResetTimeout = undefined;
+  }
+}
+
+function updatePauseLeaveButtonUi() {
+  if (!pauseLeaveButton) {
+    return;
+  }
+
+  if (!pauseLeaveConfirmArmed) {
+    pauseLeaveButton.textContent = 'Leave to Menu';
+    pauseLeaveButton.classList.remove('confirming');
+    return;
+  }
+
+  pauseLeaveButton.textContent = 'Click again to leave';
+  pauseLeaveButton.classList.add('confirming');
+}
+
+function leaveToMainMenu() {
+  const socket = activeSocket;
+  clearMenuStatus();
+  resetSession();
+  showMainMenu();
+
+  if (socket) {
+    socket.close();
+  }
+}
+
 function setPauseState(paused, reason) {
   if (gameState !== GAME_STATE_IN_GAME) {
     return;
   }
 
+  resetPauseLeaveConfirmation();
   isPaused = paused;
   pauseReason = reason === 'focus' ? 'focus' : 'manual';
+  emitModHook('onPauseStateChanged', {
+    paused,
+    reason: pauseReason,
+    role: activeRole
+  });
   applyGameState();
 
   if (paused) {
@@ -427,6 +483,13 @@ function activateHeldPowerUp() {
     return;
   }
 
+  emitModHook('onPowerUpActivated', {
+    type: activatedType,
+    activatedAt: now,
+    survivorWorldX,
+    survivorWorldY
+  });
+
   if (activatedType === POWERUP_TYPE_PUSHBACK) {
     zombieManager.pushToRadiusFrom(
       worldModel,
@@ -488,6 +551,12 @@ function applyZombieContact(now) {
 
     survivorHearts -= 1;
     survivorInvulnerableUntil = now + SURVIVOR_INVULNERABILITY_MS;
+    emitModHook('onSurvivorDamaged', {
+      damagedAt: now,
+      remainingHearts: survivorHearts,
+      survivorWorldX,
+      survivorWorldY
+    });
     updateHeartsHud(heartElements, survivorHearts);
     sendHealth();
     sendEntities(true);
@@ -527,6 +596,10 @@ function showGameOver(outcome) {
   survivorPushbackPulseStartedAt = 0;
   survivorPushbackPulseVisibleUntil = 0;
   gameState = GAME_STATE_GAME_OVER;
+  emitModHook('onGameOver', {
+    outcome,
+    role: activeRole
+  });
   applyGameState();
 }
 
@@ -762,6 +835,11 @@ function handleRoomJoinedMessage(message) {
   sendWorldSync(true);
   sendSurvivorState(true);
   sendZombieSelfStates(true);
+  emitModHook('onRoomJoined', {
+    role: activeRole,
+    assignedZombieId: assignedZombieId ?? null,
+    joinCode: activeJoinCode ?? null
+  });
 }
 
 function handleEntityStateMessage(message) {
@@ -909,6 +987,10 @@ function connectRoom(joinCode, role, survivorAuthToken) {
     const wasInGame = gameState === GAME_STATE_IN_GAME;
     resetSession();
     showMainMenu();
+    emitModHook('onRoomDisconnected', {
+      reason: event.reason || 'Disconnected from the room',
+      wasInGame
+    });
 
     if (wasInGame) {
       showMenuStatus(event.reason || 'Disconnected from the room');
@@ -935,6 +1017,10 @@ function applyGameState() {
     isPaused,
     activeRole
   });
+  updatePauseLeaveButtonUi();
+  if (!isInGame) {
+    toastController.hide();
+  }
   gameShell.classList.toggle('menu-preview', isMenuPreview);
 
   if (isInGame || isGameOver) {
@@ -965,13 +1051,147 @@ function clearMenuStatus() {
   menuStatus.hidden = true;
 }
 
+function showGameToast(message, tone, autoDismissMs) {
+  toastController.show(message, {
+    tone,
+    autoDismissMs
+  });
+}
+
+function showError(message) {
+  if (gameState === GAME_STATE_IN_GAME) {
+    showGameToast(message, 'error', 3200);
+    return;
+  }
+
+  showMenuStatus(message);
+}
+
+function isForceModsOffMode() {
+  return window.location.pathname.startsWith(FORCE_MODS_OFF_PATH_PREFIX);
+}
+
+function updateModsToggleUi() {
+  if (!modsToggleButton) {
+    return;
+  }
+
+  modsToggleButton.classList.remove('mod-detected', 'force-off-active');
+  modsToggleButton.hidden = false;
+
+  if (isForceModsOffMode()) {
+    modsToggleButton.textContent = 'Mods: Off (Enable)';
+    modsToggleButton.classList.add('force-off-active');
+    return;
+  }
+
+  if (modsDetected) {
+    modsToggleButton.textContent = 'Mods: On (Force Off)';
+    modsToggleButton.classList.add('mod-detected');
+    return;
+  }
+
+  modsToggleButton.textContent = 'Mods: Standard (Force Off)';
+}
+
+async function detectBrowserOverrides() {
+  if (isForceModsOffMode()) {
+    return false;
+  }
+
+  for (const probePath of MOD_DETECTION_PROBE_PATHS) {
+    let defaultResponse;
+    let probeResponse;
+
+    try {
+      defaultResponse = await fetch(probePath, { cache: 'no-store' });
+      probeResponse = await fetch(
+        `${probePath}?mod_probe=${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+        { cache: 'no-store' }
+      );
+    } catch {
+      continue;
+    }
+
+    if (!defaultResponse.ok || !probeResponse.ok) {
+      continue;
+    }
+
+    const defaultSource = await defaultResponse.text();
+    const probeSource = await probeResponse.text();
+
+    if (defaultSource !== probeSource) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+async function initializeModsToggle() {
+  updateModsToggleUi();
+  modsDetected = await detectBrowserOverrides();
+  updateModsToggleUi();
+}
+
+function toggleForceModsOffMode() {
+  const destination = isForceModsOffMode() ? '/' : '/vanilla/';
+  window.location.assign(destination);
+}
+
+function isFeedbackWidgetReady() {
+  if (!feedbackWidget) {
+    return false;
+  }
+
+  return feedbackWidget.children.length > 0;
+}
+
+function hideFeedbackLoadingIndicator() {
+  if (!feedbackLoadingIndicator) {
+    return;
+  }
+
+  feedbackLoadingIndicator.hidden = true;
+}
+
+function initializeFeedbackWidgetLoadingState() {
+  if (!feedbackWidget || !feedbackLoadingIndicator) {
+    return;
+  }
+
+  if (isFeedbackWidgetReady()) {
+    hideFeedbackLoadingIndicator();
+    return;
+  }
+
+  feedbackLoadingIndicator.hidden = false;
+  const observer = new MutationObserver(() => {
+    if (!isFeedbackWidgetReady()) {
+      return;
+    }
+
+    hideFeedbackLoadingIndicator();
+    observer.disconnect();
+  });
+  observer.observe(feedbackWidget, { childList: true, subtree: true });
+
+  if (lt3WidgetScript) {
+    lt3WidgetScript.addEventListener('load', () => {
+      if (isFeedbackWidgetReady()) {
+        hideFeedbackLoadingIndicator();
+      }
+    }, { once: true });
+  }
+}
+
 async function joinZombieRoom(joinCode, reportThroughInput) {
   if (!roomCodeUi.isValidJoinCode(joinCode)) {
     if (reportThroughInput) {
       joinCodeInput.setCustomValidity('Enter a six-digit join code');
       joinCodeInput.reportValidity();
     } else {
-      showMenuStatus('Invalid join link');
+      showError('Invalid join link');
     }
 
     return false;
@@ -992,7 +1212,7 @@ async function joinZombieRoom(joinCode, reportThroughInput) {
       joinCodeInput.setCustomValidity('Could not reach the server');
       joinCodeInput.reportValidity();
     } else {
-      showMenuStatus('Could not reach the server');
+      showError('Could not reach the server');
     }
 
     return false;
@@ -1003,7 +1223,7 @@ async function joinZombieRoom(joinCode, reportThroughInput) {
       joinCodeInput.setCustomValidity('Room not found');
       joinCodeInput.reportValidity();
     } else {
-      showMenuStatus('Room not found');
+      showError('Room not found');
     }
 
     return false;
@@ -1036,6 +1256,7 @@ async function attemptZombieAutoJoinFromUrl() {
 
 function resetSession() {
   resetMenuPreviewDragState(true);
+  resetPauseLeaveConfirmation();
   activeRole = undefined;
   activeJoinCode = undefined;
   survivorToken = undefined;
@@ -1420,12 +1641,12 @@ survivorButton.addEventListener('click', async () => {
   try {
     response = await fetch('/api/rooms', { method: 'POST' });
   } catch {
-    showMenuStatus('Could not reach the server');
+    showError('Could not reach the server');
     return;
   }
 
   if (!response.ok) {
-    showMenuStatus('Could not start a new game');
+    showError('Could not start a new game');
     return;
   }
 
@@ -1472,6 +1693,12 @@ shareLinkButton.addEventListener('click', async () => {
   await roomCodeUi.copyShareLink(activeJoinCode);
 });
 
+if (modsToggleButton) {
+  modsToggleButton.addEventListener('click', () => {
+    toggleForceModsOffMode();
+  });
+}
+
 mainMenu.addEventListener('pointerdown', beginMenuPreviewDrag);
 mainMenu.addEventListener('pointermove', updateMenuPreviewDrag);
 mainMenu.addEventListener('pointerup', endMenuPreviewDrag);
@@ -1493,6 +1720,26 @@ pauseResumeButton.addEventListener('click', () => {
 
   toggleHostPause();
 });
+
+if (pauseLeaveButton) {
+  pauseLeaveButton.addEventListener('click', () => {
+    if (gameState !== GAME_STATE_IN_GAME || !isPaused) {
+      return;
+    }
+
+    if (!pauseLeaveConfirmArmed) {
+      pauseLeaveConfirmArmed = true;
+      updatePauseLeaveButtonUi();
+      pauseLeaveConfirmResetTimeout = setTimeout(() => {
+        resetPauseLeaveConfirmation();
+        updatePauseLeaveButtonUi();
+      }, 2500);
+      return;
+    }
+
+    leaveToMainMenu();
+  });
+}
 
 canvas.addEventListener('webglcontextlost', (event) => {
   event.preventDefault();
@@ -1530,6 +1777,23 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+window.addEventListener('wheel', (event) => {
+  if (gameState !== GAME_STATE_MAIN_MENU) {
+    return;
+  }
+
+  if (mainMenu.hidden) {
+    return;
+  }
+
+  if (!Number.isFinite(event.deltaY) || event.deltaY === 0) {
+    return;
+  }
+
+  mainMenu.scrollTop += event.deltaY;
+  event.preventDefault();
+}, { passive: false });
+
 window.addEventListener('blur', () => {
   if (gameState !== GAME_STATE_IN_GAME) {
     return;
@@ -1561,5 +1825,7 @@ window.addEventListener('resize', () => {
 
 applyGameState();
 renderCurrentFrame();
+initializeModsToggle();
+initializeFeedbackWidgetLoadingState();
 attemptZombieAutoJoinFromUrl();
 requestAnimationFrame(tick);

@@ -72,6 +72,8 @@
         </div>
       </div>
 
+      <div id="game-toast" class="game-toast" role="status" aria-live="polite" hidden></div>
+
       <section id="game-over" class="game-over" aria-live="assertive" hidden>
         <h1 id="game-over-title" class="game-over-title"></h1>
         <p id="game-over-subtitle" class="game-over-subtitle"></p>
@@ -80,11 +82,24 @@
         </button>
       </section>
 
-      <section id="pause-overlay" class="pause-overlay" aria-live="polite" hidden>
+      <section
+        id="pause-overlay"
+        class="pause-overlay"
+        aria-live="polite"
+        hidden
+      >
         <h1 id="pause-title" class="pause-title">Paused</h1>
         <p id="pause-subtitle" class="pause-subtitle"></p>
-        <button id="pause-resume-button" class="primary-button" type="button" hidden>
+        <button
+          id="pause-resume-button"
+          class="primary-button"
+          type="button"
+          hidden
+        >
           Resume
+        </button>
+        <button id="pause-leave-button" class="pause-leave-button" type="button" hidden>
+          Leave to Menu
         </button>
       </section>
 
@@ -99,12 +114,25 @@
         ⏸
       </button>
 
-      <div
-        class="menu-feedback-button"
-        data-lt3-feedback
-        data-lt3-label="homepage"
-        aria-label="Send feedback"
-      ></div>
+      <div class="menu-top-actions">
+        <a class="menu-info-top-link" href="info.html">
+          Modding & anti-cheat
+        </a>
+        <button id="mods-toggle-button" class="mods-toggle-button" type="button">
+          Mods
+        </button>
+        <div class="menu-feedback-shell" aria-label="Feedback widget">
+          <div
+            class="menu-feedback-button"
+            data-lt3-feedback
+            data-lt3-label="homepage"
+            aria-label="Send feedback"
+          ></div>
+          <div id="feedback-loading-indicator" class="menu-feedback-loading" aria-hidden="true">
+            <span class="menu-feedback-spinner"></span>
+          </div>
+        </div>
+      </div>
 
       <section id="main-menu" class="main-menu" aria-label="Game menu">
         <div class="main-menu-hero">
@@ -140,17 +168,27 @@
             <article class="main-menu-about-step">
               <h3 class="main-menu-about-step-title">2) Zombies chase live</h3>
               <p class="main-menu-about-text">
-                Zombies join fast and hunt the survivor across a moving map.
+                Zombies join fast via join code and hunt the survivor across the
+                map.
               </p>
             </article>
             <article class="main-menu-about-step">
-              <h3 class="main-menu-about-step-title">3) Survive with power-ups</h3>
+              <h3 class="main-menu-about-step-title">
+                3) Survive with power-ups
+              </h3>
               <p class="main-menu-about-text">
-                Power-ups create clutch moments. The system is simple to tune and
-                easy to extend with mods or add-ons.
+                Power-ups create clutch moments. The system is simple to tune
+                and easy to extend with mods or add-ons.
               </p>
             </article>
           </div>
+          <p class="main-menu-about-callout">
+            Building mods? Press <strong>F12</strong> to open DevTools, then
+            <a class="main-menu-inline-link" href="info.html"
+              >Point your agent to this page</a
+            >
+            for the clean implementation guide.
+          </p>
         </section>
       </section>
 
@@ -178,9 +216,12 @@
       </section>
     </main>
     <script
+      id="lt3-widget-script"
       src="https://lt3.onrender.com/widget/v1/lt3.js"
       data-key="pk_717dcaec346ac3d961a34fb79faba9c164e9ed30e1d48928"
+      async
+      defer
     ></script>
-    <script type="module" src="/main.js"></script>
+    <script type="module" src="main.js"></script>
   </body>
 </html>
