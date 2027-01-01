@@ -110,6 +110,12 @@ let lastZombieSelfStateSyncAt = 0;
 let nextZombieInputSequence = 0;
 let zombieInputStepAccumulatorSeconds = 0;
 let roomCodeLabelResetTimeout;
+let survivorSpeedDirectionX = 0;
+let survivorSpeedDirectionY = 0;
+let remoteSurvivorLastX;
+let remoteSurvivorLastY;
+let remoteSurvivorDirectionX = 0;
+let remoteSurvivorDirectionY = 0;
 
 const POWERUP_SLOT_ICONS = {
   pushback: '↔',
@@ -512,6 +518,8 @@ function showGameOver(outcome) {
   pauseReason = 'manual';
   survivorSpeedActive = false;
   survivorShieldActive = false;
+  survivorSpeedDirectionX = 0;
+  survivorSpeedDirectionY = 0;
   survivorPushbackPulseStartedAt = 0;
   survivorPushbackPulseVisibleUntil = 0;
   gameState = GAME_STATE_GAME_OVER;
@@ -538,6 +546,8 @@ function buildEntities() {
       kind: 'survivor',
       slowAuraActive,
       speedAuraActive,
+      speedDirectionX: survivorSpeedDirectionX,
+      speedDirectionY: survivorSpeedDirectionY,
       shieldActive: survivorShieldActive,
       pushbackPulseProgress,
       isSelf: true
@@ -570,12 +580,41 @@ function buildEntities() {
   const renderEntities = [];
 
   for (const entity of remoteSmoother.getRenderEntities()) {
+    let speedDirectionX = 0;
+    let speedDirectionY = 0;
+
+    if (entity.kind === 'survivor') {
+      if (
+        typeof remoteSurvivorLastX === 'number' &&
+        typeof remoteSurvivorLastY === 'number'
+      ) {
+        const deltaX = entity.worldX - remoteSurvivorLastX;
+        const deltaY = entity.worldY - remoteSurvivorLastY;
+        const deltaDistance = Math.hypot(deltaX, deltaY);
+
+        if (deltaDistance > 0.001) {
+          remoteSurvivorDirectionX = deltaX / deltaDistance;
+          remoteSurvivorDirectionY = deltaY / deltaDistance;
+        } else {
+          remoteSurvivorDirectionX = 0;
+          remoteSurvivorDirectionY = 0;
+        }
+      }
+
+      remoteSurvivorLastX = entity.worldX;
+      remoteSurvivorLastY = entity.worldY;
+      speedDirectionX = remoteSurvivorDirectionX;
+      speedDirectionY = remoteSurvivorDirectionY;
+    }
+
     renderEntities.push({
       worldX: entity.worldX,
       worldY: entity.worldY,
       kind: entity.kind,
       slowAuraActive: entity.kind === 'survivor' && slowAuraActive,
       speedAuraActive: entity.kind === 'survivor' && speedAuraActive,
+      speedDirectionX,
+      speedDirectionY,
       shieldActive: entity.kind === 'survivor' && survivorShieldActive,
       pushbackPulseProgress:
         entity.kind === 'survivor' ? pushbackPulseProgress : null,
@@ -650,6 +689,12 @@ function connectRoom(joinCode, role, survivorAuthToken) {
       lastReceivedPushbackPulseSequence = 0;
       survivorPushbackPulseStartedAt = 0;
       survivorPushbackPulseVisibleUntil = 0;
+      survivorSpeedDirectionX = 0;
+      survivorSpeedDirectionY = 0;
+      remoteSurvivorLastX = undefined;
+      remoteSurvivorLastY = undefined;
+      remoteSurvivorDirectionX = 0;
+      remoteSurvivorDirectionY = 0;
       survivorHearts = SURVIVOR_MAX_HEARTS;
       survivorSpeedActive = false;
       survivorShieldActive = false;
@@ -1047,6 +1092,12 @@ function resetSession() {
   lastReceivedPushbackPulseSequence = 0;
   survivorPushbackPulseStartedAt = 0;
   survivorPushbackPulseVisibleUntil = 0;
+  survivorSpeedDirectionX = 0;
+  survivorSpeedDirectionY = 0;
+  remoteSurvivorLastX = undefined;
+  remoteSurvivorLastY = undefined;
+  remoteSurvivorDirectionX = 0;
+  remoteSurvivorDirectionY = 0;
   lastSurvivorStateSyncAt = 0;
   lastSentSurvivorX = 0;
   lastSentSurvivorY = 0;
@@ -1073,6 +1124,8 @@ function resetSession() {
 }
 
 function moveSurvivor(deltaSeconds, now) {
+  const previousX = survivorWorldX;
+  const previousY = survivorWorldY;
   const movement = input.getMovementAxis();
 
   if (movement.x !== 0 || movement.y !== 0) {
@@ -1092,6 +1145,18 @@ function moveSurvivor(deltaSeconds, now) {
     );
     survivorWorldX = moved.x;
     survivorWorldY = moved.y;
+  }
+
+  const movedX = survivorWorldX - previousX;
+  const movedY = survivorWorldY - previousY;
+  const movedDistance = Math.hypot(movedX, movedY);
+
+  if (movedDistance > 0.001) {
+    survivorSpeedDirectionX = movedX / movedDistance;
+    survivorSpeedDirectionY = movedY / movedDistance;
+  } else {
+    survivorSpeedDirectionX = 0;
+    survivorSpeedDirectionY = 0;
   }
 
   updateSurvivorCamera();
@@ -1175,6 +1240,13 @@ function tick(now) {
         renderer.getCanvasWidth(),
         renderer.getCanvasHeight(),
         nowMs
+      );
+      zombieManager.relocateOutsideLoadedWorld(
+        worldModel,
+        survivorWorldX,
+        survivorWorldY,
+        renderer.getCanvasWidth(),
+        renderer.getCanvasHeight()
       );
       zombieManager.integrate(
         worldModel,

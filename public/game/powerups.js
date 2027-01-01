@@ -1,4 +1,4 @@
-import { getTileCenter, isWorldBlocked } from "./world.js";
+import { getTileAtWorld, getTileCenter, isWorldBlocked } from "./world.js";
 import {
   POWERUP_MAX_HELD,
   POWERUP_PICKUP_TILE_FRACTION,
@@ -124,6 +124,15 @@ export function createPowerUpManager() {
       }
 
       nextSpawnAt = now + randomSpawnInterval();
+    }
+
+    if (groundPowerUp) {
+      const tileX = Math.floor(groundPowerUp.x / model.tileSize);
+      const tileY = Math.floor(groundPowerUp.y / model.tileSize);
+
+      if (getTileAtWorld(model, tileX, tileY) === null) {
+        groundPowerUp = null;
+      }
     }
 
     if (groundPowerUp) {

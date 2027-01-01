@@ -36,6 +36,7 @@ The WebSocket endpoint is available at `ws://localhost:3000/ws`.
 - Speed power-up shows a shared visual aura around the survivor while active.
 - Shield visual is an octagon matching shield size; pushback visual is an expanding circle matching pushback range.
 - Pushback now moves zombies toward the pushback ring boundary (not far beyond it), and power-up spawns rotate through all types before repeating.
+- Zombies found outside loaded world chunks are relocated near the survivor (farther-screen spawn), and ground powerups outside loaded chunks are despawned.
 - Chunk cleanup uses a 7000ms dead timer from survivor-side world management.
 - Survivor movement uses WASD/arrow keys with a 15% center zone before camera scrolling.
 - Visibility uses hard line-of-sight ray casting with wall blocking and no fog memory outside current sight.

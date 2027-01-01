@@ -82,28 +82,46 @@ function drawPolygonRing(fillRect, height, centerX, centerY, radius, sides, thic
 
 }
 
-function drawCircularDraftLines(fillRect, height, centerX, centerY, radius, tileSize, color) {
+function drawDirectionalDraftLines(fillRect, height, centerX, centerY, radius, tileSize, directionX, directionY, color) {
   if (
     !isFiniteNumber(centerX) ||
     !isFiniteNumber(centerY) ||
     !isFiniteNumber(radius) ||
     !isFiniteNumber(tileSize) ||
+    !isFiniteNumber(directionX) ||
+    !isFiniteNumber(directionY) ||
     radius <= 0 ||
     tileSize <= 0
   ) {
     return;
   }
 
-  const lineCount = 14;
+  const directionLength = Math.hypot(directionX, directionY);
+
+  if (directionLength <= 0.001) {
+    return;
+  }
+
+  const normalizedX = directionX / directionLength;
+  const normalizedY = directionY / directionLength;
+  const backwardX = -normalizedX;
+  const backwardY = -normalizedY;
+  const perpendicularX = -backwardY;
+  const perpendicularY = backwardX;
+  const lineCount = 5;
   const thickness = Math.max(2, Math.floor(tileSize * 0.06));
   const lineLength = Math.max(6, Math.floor(tileSize * 0.22));
-  let index = 0;
+  const spread = Math.max(3, Math.floor(tileSize * 0.18));
+  const anchorX = centerX + backwardX * radius;
+  const anchorY = centerY + backwardY * radius;
+  let index = -Math.floor(lineCount / 2);
 
-  while (index < lineCount) {
-    const angle = (index / lineCount) * Math.PI * 2;
-    const x = centerX + Math.cos(angle) * radius;
-    const y = centerY + Math.sin(angle) * radius;
-    const horizontal = Math.abs(Math.cos(angle)) > Math.abs(Math.sin(angle));
+  while (index <= Math.floor(lineCount / 2)) {
+    const offsetX = perpendicularX * spread * index;
+    const offsetY = perpendicularY * spread * index;
+    const x = anchorX + offsetX;
+    const y = anchorY + offsetY;
+    const horizontal = Math.abs(backwardX) > Math.abs(backwardY);
 
     if (horizontal) {
       fillRect(
@@ -296,13 +314,15 @@ export function createRenderer(canvas) {
 
         if (entity.kind === "survivor" && entity.speedAuraActive === true) {
           const ringRadius = markerSize * 0.85 + tileSize * 0.35;
-          drawCircularDraftLines(
+          drawDirectionalDraftLines(
             fillRect,
             height,
             screenX,
             screenY,
             ringRadius,
             tileSize,
+            entity.speedDirectionX ?? 0,
+            entity.speedDirectionY ?? 0,
             SPEED_AURA_RING_COLOR,
           );
         }

@@ -5,24 +5,40 @@ import {
   ZOMBIE_SPAWN_SCREEN_FRACTION_MAX,
   ZOMBIE_SPAWN_SCREEN_FRACTION_MIN,
 } from "./constants.js";
-import { getTileCenter, isWorldBlocked, moveWithCollision, stepMovement } from "./world.js";
+import {
+  getTileAtWorld,
+  getTileCenter,
+  isWorldBlocked,
+  moveWithCollision,
+  stepMovement,
+} from "./world.js";
 
 const SPAWN_ATTEMPTS = 12;
 const PUSH_STEP_TILE_FRACTION = 0.5;
+const RELOCATE_SPAWN_FRACTION_MIN = 0.3;
+const RELOCATE_SPAWN_FRACTION_MAX = 0.45;
 
-function randomSpawnDistance(viewportWidth, viewportHeight) {
+function randomSpawnDistance(viewportWidth, viewportHeight, minFraction, maxFraction) {
   const minDimension = Math.min(viewportWidth, viewportHeight);
-  const fractionRange = ZOMBIE_SPAWN_SCREEN_FRACTION_MAX - ZOMBIE_SPAWN_SCREEN_FRACTION_MIN;
-  const fraction = ZOMBIE_SPAWN_SCREEN_FRACTION_MIN + Math.random() * fractionRange;
+  const fractionRange = maxFraction - minFraction;
+  const fraction = minFraction + Math.random() * fractionRange;
   return minDimension * fraction;
 }
 
-function findOpenSpawn(model, survivorWorldX, survivorWorldY, viewportWidth, viewportHeight) {
+function findOpenSpawn(
+  model,
+  survivorWorldX,
+  survivorWorldY,
+  viewportWidth,
+  viewportHeight,
+  minFraction,
+  maxFraction,
+) {
   let attempt = 0;
 
   while (attempt < SPAWN_ATTEMPTS) {
     const angle = Math.random() * Math.PI * 2;
-    const distance = randomSpawnDistance(viewportWidth, viewportHeight);
+    const distance = randomSpawnDistance(viewportWidth, viewportHeight, minFraction, maxFraction);
     const rawX = survivorWorldX + Math.cos(angle) * distance;
     const rawY = survivorWorldY + Math.sin(angle) * distance;
     const center = getTileCenter(model, rawX, rawY);
@@ -35,7 +51,7 @@ function findOpenSpawn(model, survivorWorldX, survivorWorldY, viewportWidth, vie
   }
 
   const fallbackAngle = Math.random() * Math.PI * 2;
-  const fallbackDistance = randomSpawnDistance(viewportWidth, viewportHeight);
+  const fallbackDistance = randomSpawnDistance(viewportWidth, viewportHeight, minFraction, maxFraction);
   return getTileCenter(
     model,
     survivorWorldX + Math.cos(fallbackAngle) * fallbackDistance,
@@ -51,7 +67,15 @@ export function createZombieManager() {
       return;
     }
 
-    const position = findOpenSpawn(model, survivorWorldX, survivorWorldY, viewportWidth, viewportHeight);
+    const position = findOpenSpawn(
+      model,
+      survivorWorldX,
+      survivorWorldY,
+      viewportWidth,
+      viewportHeight,
+      ZOMBIE_SPAWN_SCREEN_FRACTION_MIN,
+      ZOMBIE_SPAWN_SCREEN_FRACTION_MAX,
+    );
     zombies.set(zombieId, {
       x: position.x,
       y: position.y,
@@ -77,6 +101,34 @@ export function createZombieManager() {
 
     if (typeof inputSequence === "number" && Number.isInteger(inputSequence) && inputSequence > 0) {
       zombie.lastProcessedInputSequence = inputSequence;
+    }
+  }
+
+  function isInLoadedWorld(model, worldX, worldY) {
+    const tileX = Math.floor(worldX / model.tileSize);
+    const tileY = Math.floor(worldY / model.tileSize);
+    return getTileAtWorld(model, tileX, tileY) !== null;
+  }
+
+  function relocateOutsideLoadedWorld(model, survivorWorldX, survivorWorldY, viewportWidth, viewportHeight) {
+    for (const zombie of zombies.values()) {
+      if (isInLoadedWorld(model, zombie.x, zombie.y)) {
+        continue;
+      }
+
+      const relocation = findOpenSpawn(
+        model,
+        survivorWorldX,
+        survivorWorldY,
+        viewportWidth,
+        viewportHeight,
+        RELOCATE_SPAWN_FRACTION_MIN,
+        RELOCATE_SPAWN_FRACTION_MAX,
+      );
+      zombie.x = relocation.x;
+      zombie.y = relocation.y;
+      zombie.inputX = 0;
+      zombie.inputY = 0;
     }
   }
 
@@ -214,6 +266,7 @@ export function createZombieManager() {
     remove,
     setInput,
     integrate,
+    relocateOutsideLoadedWorld,
     pushAwayFrom,
     pushToRadiusFrom,
     snapshot,
