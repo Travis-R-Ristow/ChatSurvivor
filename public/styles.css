@@ -544,6 +544,18 @@ body.info-body {
   padding: 0 24px;
 }
 
+.pause-mods-note {
+  max-width: min(680px, calc(100vw - 64px));
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgb(147 197 253 / 35%);
+  border-radius: 10px;
+  background: rgb(30 41 59 / 48%);
+  color: #dbeafe;
+  font-size: clamp(14px, 2vw, 17px);
+  line-height: 1.45;
+}
+
 .pause-leave-button {
   min-width: 220px;
   min-height: 44px;
@@ -621,37 +633,6 @@ body.info-body {
   color: #ffffff;
   border-color: #93c5fd;
   outline: none;
-}
-
-.mods-toggle-button {
-  border: 1px solid #475569;
-  border-radius: 999px;
-  padding: 8px 12px;
-  background: rgb(15 23 42 / 82%);
-  color: #cbd5e1;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.mods-toggle-button:hover,
-.mods-toggle-button:focus-visible {
-  color: #ffffff;
-  border-color: #93c5fd;
-  outline: none;
-}
-
-.mods-toggle-button.mod-detected {
-  color: #fef3c7;
-  border-color: #f59e0b;
-  background: rgb(120 53 15 / 70%);
-}
-
-.mods-toggle-button.force-off-active {
-  color: #dcfce7;
-  border-color: #22c55e;
-  background: rgb(6 95 70 / 72%);
 }
 
 .menu-feedback-shell {

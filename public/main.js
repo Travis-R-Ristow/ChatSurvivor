@@ -86,7 +86,6 @@ const pauseSubtitle = document.querySelector('#pause-subtitle');
 const pauseResumeButton = document.querySelector('#pause-resume-button');
 const pauseLeaveButton = document.querySelector('#pause-leave-button');
 const pauseToggleButton = document.querySelector('#pause-toggle-button');
-const modsToggleButton = document.querySelector('#mods-toggle-button');
 const feedbackWidget = document.querySelector('.menu-feedback-button');
 const feedbackLoadingIndicator = document.querySelector('#feedback-loading-indicator');
 const lt3WidgetScript = document.querySelector('#lt3-widget-script');
@@ -152,7 +151,6 @@ let menuPreviewDragPointerId;
 let menuPreviewDragLastX = 0;
 let menuPreviewDragLastY = 0;
 let menuPreviewDragLastTime = 0;
-let modsDetected = false;
 
 const ZOMBIE_RELOCATION_FALLBACK_INTERVAL_MS = 1000;
 const MENU_PREVIEW_CAMERA_SPEED_X = 18;
@@ -160,8 +158,6 @@ const MENU_PREVIEW_CAMERA_SPEED_Y = 11;
 const MENU_PREVIEW_DRAG_SENSITIVITY = 1.2;
 const MENU_PREVIEW_INERTIA_DAMPING = 2.2;
 const MENU_PREVIEW_MAX_FLICK_SPEED = 2400;
-const MOD_DETECTION_PROBE_PATHS = ['/main.js', '/game/constants.js'];
-const FORCE_MODS_OFF_PATH_PREFIX = '/vanilla';
 
 function isPushbackPulseActive(now) {
   return now < survivorPushbackPulseVisibleUntil;
@@ -1067,78 +1063,6 @@ function showError(message) {
   showMenuStatus(message);
 }
 
-function isForceModsOffMode() {
-  return window.location.pathname.startsWith(FORCE_MODS_OFF_PATH_PREFIX);
-}
-
-function updateModsToggleUi() {
-  if (!modsToggleButton) {
-    return;
-  }
-
-  modsToggleButton.classList.remove('mod-detected', 'force-off-active');
-  modsToggleButton.hidden = false;
-
-  if (isForceModsOffMode()) {
-    modsToggleButton.textContent = 'Mods: Off (Enable)';
-    modsToggleButton.classList.add('force-off-active');
-    return;
-  }
-
-  if (modsDetected) {
-    modsToggleButton.textContent = 'Mods: On (Force Off)';
-    modsToggleButton.classList.add('mod-detected');
-    return;
-  }
-
-  modsToggleButton.textContent = 'Mods: Standard (Force Off)';
-}
-
-async function detectBrowserOverrides() {
-  if (isForceModsOffMode()) {
-    return false;
-  }
-
-  for (const probePath of MOD_DETECTION_PROBE_PATHS) {
-    let defaultResponse;
-    let probeResponse;
-
-    try {
-      defaultResponse = await fetch(probePath, { cache: 'no-store' });
-      probeResponse = await fetch(
-        `${probePath}?mod_probe=${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
-        { cache: 'no-store' }
-      );
-    } catch {
-      continue;
-    }
-
-    if (!defaultResponse.ok || !probeResponse.ok) {
-      continue;
-    }
-
-    const defaultSource = await defaultResponse.text();
-    const probeSource = await probeResponse.text();
-
-    if (defaultSource !== probeSource) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-async function initializeModsToggle() {
-  updateModsToggleUi();
-  modsDetected = await detectBrowserOverrides();
-  updateModsToggleUi();
-}
-
-function toggleForceModsOffMode() {
-  const destination = isForceModsOffMode() ? '/' : '/vanilla/';
-  window.location.assign(destination);
-}
-
 function isFeedbackWidgetReady() {
   if (!feedbackWidget) {
     return false;
@@ -1693,12 +1617,6 @@ shareLinkButton.addEventListener('click', async () => {
   await roomCodeUi.copyShareLink(activeJoinCode);
 });
 
-if (modsToggleButton) {
-  modsToggleButton.addEventListener('click', () => {
-    toggleForceModsOffMode();
-  });
-}
-
 mainMenu.addEventListener('pointerdown', beginMenuPreviewDrag);
 mainMenu.addEventListener('pointermove', updateMenuPreviewDrag);
 mainMenu.addEventListener('pointerup', endMenuPreviewDrag);
@@ -1825,7 +1743,6 @@ window.addEventListener('resize', () => {
 
 applyGameState();
 renderCurrentFrame();
-initializeModsToggle();
 initializeFeedbackWidgetLoadingState();
 attemptZombieAutoJoinFromUrl();
 requestAnimationFrame(tick);
