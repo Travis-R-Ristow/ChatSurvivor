@@ -40,3 +40,18 @@ export function updateEffectsHud(effectTimers, activeEffects) {
     fill.style.width = `${Math.max(0, Math.min(1, active.remainingFraction)) * 100}%`;
   });
 }
+
+export function updateZombieCountHud(element, count) {
+  element.textContent = String(count);
+}
+
+export function updateSurvivalTimeHud(element, elapsedMs) {
+  const elapsedSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
+  const minutes = Math.floor(elapsedSeconds / 60);
+  const seconds = elapsedSeconds % 60;
+  const timeText = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+
+  if (element.textContent !== timeText) {
+    element.textContent = timeText;
+  }
+}

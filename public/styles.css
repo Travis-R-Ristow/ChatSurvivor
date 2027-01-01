@@ -306,14 +306,25 @@ body.info-body {
   font-size: 18px;
 }
 
-.room-code {
+.game-hud-top-left {
   position: absolute;
   top: 16px;
   left: 16px;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 14px;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.room-code {
+  display: grid;
+  min-width: 172px;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 3px 8px;
+  padding: 8px 11px;
+  border: 1px solid rgb(148 163 184 / 28%);
   border-radius: 10px;
   background: rgb(17 24 39 / 80%);
   color: #ffffff;
@@ -321,16 +332,20 @@ body.info-body {
 }
 
 .room-code-label {
+  grid-column: 1 / -1;
   color: #93c5fd;
-  font-size: 12px;
+  font-size: 10px;
+  font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
 
 .room-code-value {
-  font-size: 28px;
+  color: #f8fafc;
+  font-size: 20px;
   font-weight: 800;
-  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
 }
 
 .room-code-actions {
@@ -380,6 +395,42 @@ body.info-body {
 
 .heart.heart-lost {
   color: #3f3f46;
+}
+
+.match-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(108px, auto));
+  gap: 8px;
+}
+
+.match-stat {
+  min-width: 108px;
+  padding: 8px 11px;
+  border: 1px solid rgb(148 163 184 / 28%);
+  border-radius: 10px;
+  background: rgb(17 24 39 / 80%);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.match-stat-label {
+  display: block;
+  color: #93c5fd;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.match-stat-value {
+  display: block;
+  margin-top: 3px;
+  color: #f8fafc;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
 }
 
 .powerups {
@@ -690,6 +741,16 @@ body.info-body {
   z-index: 1;
 }
 
+[data-lt3-root] {
+  pointer-events: none;
+}
+
+[data-lt3-root] button,
+[data-lt3-root] dialog,
+[data-lt3-root] dialog a {
+  pointer-events: auto;
+}
+
 .menu-feedback-loading {
   position: absolute;
   inset: 0;
@@ -936,6 +997,12 @@ body.info-body {
 .settings-apply-button {
   width: auto;
   padding: 0 18px;
+}
+
+@media (max-width: 1100px) {
+  .hearts {
+    top: 112px;
+  }
 }
 
 @media (max-width: 640px) {
@@ -1190,4 +1257,34 @@ body.info-body {
   .menu-card {
     min-height: 180px;
   }
+
+  .game-hud-top-left {
+    top: 10px;
+    left: 10px;
+    gap: 6px;
+  }
+
+  .room-code {
+    min-width: 150px;
+    padding: 7px 10px;
+  }
+
+  .room-code-value {
+    font-size: 17px;
+  }
+
+  .match-stats {
+    grid-template-columns: repeat(2, minmax(88px, auto));
+    gap: 5px;
+  }
+
+  .match-stat {
+    min-width: 88px;
+    padding: 7px 8px;
+  }
+
+  .match-stat-value {
+    font-size: 17px;
+  }
+
 }

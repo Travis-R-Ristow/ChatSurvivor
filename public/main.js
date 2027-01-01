@@ -49,7 +49,9 @@ import { updatePauseUi } from './game/pause-ui.js';
 import {
   updateEffectsHud as updateEffectsHudUi,
   updateHeartsHud,
-  updateInventoryHud
+  updateInventoryHud,
+  updateSurvivalTimeHud,
+  updateZombieCountHud
 } from './game/hud-ui.js';
 import { createRoomCodeUiController } from './game/room-code-ui.js';
 import { dispatchMessageByType } from './game/message-dispatch.js';
@@ -92,6 +94,10 @@ const copyCodeButton = document.querySelector('#copy-code-button');
 const shareLinkButton = document.querySelector('#share-link-button');
 const heartsHud = document.querySelector('#hearts');
 const heartElements = Array.from(document.querySelectorAll('.heart'));
+const matchStatsHud = document.querySelector('#match-stats');
+const zombieCountHud = document.querySelector('#zombie-count-value');
+const survivalTimeHud = document.querySelector('#survival-time');
+const survivalTimeValue = document.querySelector('#survival-time-value');
 const powerUpsHud = document.querySelector('#powerups');
 const powerUpSlots = Array.from(document.querySelectorAll('.powerup-slot'));
 const effectsHud = document.querySelector('#effects');
@@ -186,6 +192,7 @@ let survivorPushbackPulseStartedAt = 0;
 let survivorPushbackPulseVisibleUntil = 0;
 let lastReceivedPushbackPulseSequence = 0;
 let survivorInvulnerableUntil = 0;
+let survivedMilliseconds = 0;
 let lastFrameAt = performance.now();
 let lastSurvivorStateSyncAt = 0;
 let lastSentSurvivorX = 0;
@@ -920,6 +927,7 @@ function handleEntityStateMessage(message) {
   }
 
   remoteSmoother.syncZombies(message.entities, assignedZombieId);
+  updateZombieCountHud(zombieCountHud, message.entities.length);
   zombieSlowActive = message.slowActive === true;
   survivorSpeedActive = message.speedActive === true;
   survivorShieldActive = message.shieldActive === true;
@@ -977,6 +985,7 @@ function handleZombieJoinedMessage(message) {
     renderer.getCanvasWidth(),
     renderer.getCanvasHeight()
   );
+  updateZombieCountHud(zombieCountHud, zombieManager.snapshot().length);
   sendEntities(true);
   sendZombieSelfStates(true);
   sendHealth();
@@ -989,6 +998,7 @@ function handleZombieLeftMessage(message) {
   }
 
   zombieManager.remove(message.zombieId);
+  updateZombieCountHud(zombieCountHud, zombieManager.snapshot().length);
   sendEntities(true);
 }
 
@@ -1097,6 +1107,8 @@ function applyGameState() {
   roomCodeHud.hidden = !(isInGame && activeRole === 'survivor');
   heartsHud.hidden = !isInGame;
   powerUpsHud.hidden = !isInGame;
+  matchStatsHud.hidden = !isInGame;
+  survivalTimeHud.hidden = !(isInGame && activeRole === 'survivor');
   effectsHud.hidden = !(isInGame && activeRole === 'survivor');
   gameOverPanel.hidden = !isGameOver;
   settingsOpenButton.hidden = !isMainMenu;
@@ -1267,6 +1279,9 @@ function resetSession() {
   survivorWorldY = 0;
   survivorHearts = SURVIVOR_MAX_HEARTS;
   survivorInvulnerableUntil = 0;
+  survivedMilliseconds = 0;
+  updateZombieCountHud(zombieCountHud, 0);
+  updateSurvivalTimeHud(survivalTimeValue, 0);
   zombieSlowActive = false;
   survivorSpeedActive = false;
   survivorShieldActive = false;
@@ -1616,7 +1631,8 @@ function runMenuPreviewTick(deltaSeconds) {
 }
 
 function tick(now) {
-  const deltaMilliseconds = Math.min(now - lastFrameAt, 50);
+  const elapsedMilliseconds = Math.max(0, now - lastFrameAt);
+  const deltaMilliseconds = Math.min(elapsedMilliseconds, 50);
   lastFrameAt = now;
   const deltaSeconds = deltaMilliseconds / 1000;
 
@@ -1627,6 +1643,8 @@ function tick(now) {
 
   if (gameState === GAME_STATE_IN_GAME) {
     if (!isPaused && activeRole === 'survivor') {
+      survivedMilliseconds += elapsedMilliseconds;
+      updateSurvivalTimeHud(survivalTimeValue, survivedMilliseconds);
       runSurvivorTick(deltaSeconds);
     } else if (!isPaused && activeRole === 'zombie') {
       runZombieTick(deltaSeconds);

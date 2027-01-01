@@ -11,28 +11,41 @@
     <main class="game-shell">
       <canvas id="game" aria-label="Chat Survivors game canvas"></canvas>
 
-      <div id="room-code" class="room-code" aria-live="polite" hidden>
-        <span id="room-code-label" class="room-code-label">Join Code</span>
-        <span id="room-code-value" class="room-code-value">------</span>
-        <div class="room-code-actions" aria-label="Join code actions">
-          <button
-            id="copy-code-button"
-            class="room-code-action"
-            type="button"
-            aria-label="Copy join code"
-            title="Copy join code"
-          >
-            ⧉
-          </button>
-          <button
-            id="share-link-button"
-            class="room-code-action"
-            type="button"
-            aria-label="Copy zombie share link"
-            title="Copy zombie share link"
-          >
-            🔗
-          </button>
+      <div class="game-hud-top-left">
+        <div id="room-code" class="room-code" aria-live="polite" hidden>
+          <span id="room-code-label" class="room-code-label">Join Code</span>
+          <span id="room-code-value" class="room-code-value">------</span>
+          <div class="room-code-actions" aria-label="Join code actions">
+            <button
+              id="copy-code-button"
+              class="room-code-action"
+              type="button"
+              aria-label="Copy join code"
+              title="Copy join code"
+            >
+              ⧉
+            </button>
+            <button
+              id="share-link-button"
+              class="room-code-action"
+              type="button"
+              aria-label="Copy zombie share link"
+              title="Copy zombie share link"
+            >
+              🔗
+            </button>
+          </div>
+        </div>
+
+        <div id="match-stats" class="match-stats" hidden>
+          <div id="zombie-count" class="match-stat" aria-live="polite">
+            <span class="match-stat-label">Zombies</span>
+            <strong id="zombie-count-value" class="match-stat-value">0</strong>
+          </div>
+          <div id="survival-time" class="match-stat" hidden>
+            <span class="match-stat-label">Survived</span>
+            <strong id="survival-time-value" class="match-stat-value">00:00</strong>
+          </div>
         </div>
       </div>
 
