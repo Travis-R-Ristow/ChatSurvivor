@@ -214,13 +214,17 @@ let menuPreviewDragPointerId;
 let menuPreviewDragLastX = 0;
 let menuPreviewDragLastY = 0;
 let menuPreviewDragLastTime = 0;
+let menuPreviewLastReconcileAt = 0;
 
 const ZOMBIE_RELOCATION_FALLBACK_INTERVAL_MS = 1000;
 const MENU_PREVIEW_CAMERA_SPEED_X = 18;
 const MENU_PREVIEW_CAMERA_SPEED_Y = 11;
 const MENU_PREVIEW_DRAG_SENSITIVITY = 1.2;
-const MENU_PREVIEW_INERTIA_DAMPING = 2.2;
+const MENU_PREVIEW_INERTIA_DAMPING = 3.1;
 const MENU_PREVIEW_MAX_FLICK_SPEED = 2400;
+const MENU_PREVIEW_RECONCILE_INTERVAL_MS = 48;
+const MENU_PREVIEW_VELOCITY_BLEND = 0.45;
+const MENU_PREVIEW_VELOCITY_DEADZONE = 8;
 
 function isPushbackPulseActive(now) {
   return now < survivorPushbackPulseVisibleUntil;
@@ -1562,16 +1566,26 @@ function updateMenuPreviewDrag(event) {
   const deltaX = (event.clientX - menuPreviewDragLastX) * MENU_PREVIEW_DRAG_SENSITIVITY;
   const deltaY = (event.clientY - menuPreviewDragLastY) * MENU_PREVIEW_DRAG_SENSITIVITY;
   const deltaSeconds = Math.max(0.001, (event.timeStamp - menuPreviewDragLastTime) / 1000);
+  const instantVelocityX = -deltaX / deltaSeconds;
+  const instantVelocityY = -deltaY / deltaSeconds;
 
   menuPreviewWorldModel.cameraX -= deltaX;
   menuPreviewWorldModel.cameraY -= deltaY;
   menuPreviewInertiaVelocityX = Math.max(
     -MENU_PREVIEW_MAX_FLICK_SPEED,
-    Math.min(MENU_PREVIEW_MAX_FLICK_SPEED, -deltaX / deltaSeconds),
+    Math.min(
+      MENU_PREVIEW_MAX_FLICK_SPEED,
+      menuPreviewInertiaVelocityX * (1 - MENU_PREVIEW_VELOCITY_BLEND) +
+        instantVelocityX * MENU_PREVIEW_VELOCITY_BLEND
+    ),
   );
   menuPreviewInertiaVelocityY = Math.max(
     -MENU_PREVIEW_MAX_FLICK_SPEED,
-    Math.min(MENU_PREVIEW_MAX_FLICK_SPEED, -deltaY / deltaSeconds),
+    Math.min(
+      MENU_PREVIEW_MAX_FLICK_SPEED,
+      menuPreviewInertiaVelocityY * (1 - MENU_PREVIEW_VELOCITY_BLEND) +
+        instantVelocityY * MENU_PREVIEW_VELOCITY_BLEND
+    ),
   );
   menuPreviewDragLastX = event.clientX;
   menuPreviewDragLastY = event.clientY;
@@ -1601,6 +1615,7 @@ function resetMenuPreviewDragState(clearInertia) {
 
   menuPreviewDragPointerId = undefined;
   menuPreviewDragLastTime = 0;
+  menuPreviewLastReconcileAt = 0;
 
   if (clearInertia) {
     menuPreviewInertiaVelocityX = 0;
@@ -1619,14 +1634,32 @@ function runMenuPreviewTick(deltaSeconds) {
     const dampingFactor = Math.exp(-MENU_PREVIEW_INERTIA_DAMPING * deltaSeconds);
     menuPreviewInertiaVelocityX *= dampingFactor;
     menuPreviewInertiaVelocityY *= dampingFactor;
+
+    if (Math.abs(menuPreviewInertiaVelocityX) < MENU_PREVIEW_VELOCITY_DEADZONE) {
+      menuPreviewInertiaVelocityX = 0;
+    }
+
+    if (Math.abs(menuPreviewInertiaVelocityY) < MENU_PREVIEW_VELOCITY_DEADZONE) {
+      menuPreviewInertiaVelocityY = 0;
+    }
   }
 
+  const nowMs = Date.now();
+
+  if (
+    menuPreviewWorldModel.ownedWorld.size > 0 &&
+    nowMs - menuPreviewLastReconcileAt < MENU_PREVIEW_RECONCILE_INTERVAL_MS
+  ) {
+    return;
+  }
+
+  menuPreviewLastReconcileAt = nowMs;
   reconcileOwnedWorld(
     menuPreviewWorldModel,
     'survivor',
     renderer.getCanvasWidth(),
     renderer.getCanvasHeight(),
-    Date.now()
+    nowMs
   );
 }
 

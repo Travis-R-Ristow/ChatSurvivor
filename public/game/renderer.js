@@ -206,11 +206,9 @@ export function createRenderer(canvas) {
       return;
     }
 
-    context.enable(context.SCISSOR_TEST);
     context.scissor(Math.floor(x), Math.floor(y), Math.ceil(width), Math.ceil(height));
     context.clearColor(color[0], color[1], color[2], 1);
     context.clear(context.COLOR_BUFFER_BIT);
-    context.disable(context.SCISSOR_TEST);
   }
 
   return {
@@ -242,10 +240,12 @@ export function createRenderer(canvas) {
       const width = canvas.width;
       const height = canvas.height;
       context.viewport(0, 0, width, height);
+      context.disable(context.SCISSOR_TEST);
       const openSpaceColor = hexToWebGlColor(WORLD_OPEN_COLOR);
       const blockedSpaceColor = hexToWebGlColor(WORLD_WALL_COLOR);
       context.clearColor(openSpaceColor[0], openSpaceColor[1], openSpaceColor[2], 1);
       context.clear(context.COLOR_BUFFER_BIT);
+      context.enable(context.SCISSOR_TEST);
 
       for (const chunk of chunks) {
         const chunkOriginX = chunk.chunkX * chunkSize - cameraX + width / 2;
@@ -377,6 +377,8 @@ export function createRenderer(canvas) {
           );
         }
       }
+
+      context.disable(context.SCISSOR_TEST);
     },
   };
 }
