@@ -99,18 +99,59 @@
         ⏸
       </button>
 
+      <div
+        class="menu-feedback-button"
+        data-lt3-feedback
+        data-lt3-label="homepage"
+        aria-label="Send feedback"
+      ></div>
+
       <section id="main-menu" class="main-menu" aria-label="Game menu">
-        <button id="survivor-button" class="menu-card" type="button">
-          <span class="menu-card-title">Survivor</span>
-          <span class="menu-card-description">Start new game</span>
-        </button>
+        <div class="main-menu-hero">
+          <h1 class="main-menu-title">Chat Survivors</h1>
+          <p class="main-menu-subtitle">
+            One survivor host. Endless zombie pressure.
+          </p>
 
-        <button id="zombie-button" class="menu-card" type="button">
-          <span class="menu-card-title">Zombie</span>
-          <span class="menu-card-description">Join game</span>
-        </button>
+          <div class="main-menu-cards">
+            <button id="survivor-button" class="menu-card" type="button">
+              <span class="menu-card-title">Survivor</span>
+              <span class="menu-card-description">Start new game</span>
+            </button>
 
-        <p id="menu-status" class="menu-status" role="alert" hidden></p>
+            <button id="zombie-button" class="menu-card" type="button">
+              <span class="menu-card-title">Zombie</span>
+              <span class="menu-card-description">Join game</span>
+            </button>
+          </div>
+
+          <p id="menu-status" class="menu-status" role="alert" hidden></p>
+        </div>
+
+        <section class="main-menu-about" aria-label="Game overview">
+          <h2 class="main-menu-about-title">How it works</h2>
+          <div class="main-menu-about-steps">
+            <article class="main-menu-about-step">
+              <h3 class="main-menu-about-step-title">1) Start a room</h3>
+              <p class="main-menu-about-text">
+                One player becomes the survivor host and shares the join code.
+              </p>
+            </article>
+            <article class="main-menu-about-step">
+              <h3 class="main-menu-about-step-title">2) Zombies chase live</h3>
+              <p class="main-menu-about-text">
+                Zombies join fast and hunt the survivor across a moving map.
+              </p>
+            </article>
+            <article class="main-menu-about-step">
+              <h3 class="main-menu-about-step-title">3) Survive with power-ups</h3>
+              <p class="main-menu-about-text">
+                Power-ups create clutch moments. The system is simple to tune and
+                easy to extend with mods or add-ons.
+              </p>
+            </article>
+          </div>
+        </section>
       </section>
 
       <section
@@ -136,6 +177,10 @@
         </button>
       </section>
     </main>
+    <script
+      src="https://lt3.onrender.com/widget/v1/lt3.js"
+      data-key="pk_717dcaec346ac3d961a34fb79faba9c164e9ed30e1d48928"
+    ></script>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

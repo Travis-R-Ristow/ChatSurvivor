@@ -30,6 +30,11 @@ body,
   display: block;
   width: 100%;
   height: 100%;
+  transition: filter 220ms ease;
+}
+
+.game-shell.menu-preview #game {
+  filter: grayscale(1) brightness(0.42) saturate(0.6);
 }
 
 .game-shell.game-active {
@@ -48,18 +53,101 @@ body,
 .main-menu {
   position: absolute;
   inset: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px;
+  background: linear-gradient(
+    180deg,
+    rgb(6 9 15 / 58%) 0%,
+    rgb(6 9 15 / 68%) 36%,
+    rgb(6 9 15 / 84%) 100%
+  );
+}
+
+.main-menu-hero {
+  width: min(940px, 100%);
+  min-height: calc(100vh - 110px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0;
+  touch-action: none;
+}
+
+.main-menu-title {
+  margin: 0;
+  font-size: clamp(34px, 6vw, 62px);
+  font-weight: 900;
+  color: #f8fafc;
+  text-align: center;
+}
+
+.main-menu-subtitle {
+  margin: 10px 0 0;
+  color: #cbd5e1;
+  font-size: clamp(16px, 2vw, 22px);
+  text-align: center;
+}
+
+.main-menu-cards {
+  width: 100%;
+  margin-top: clamp(26px, 5vh, 48px);
   display: grid;
   grid-template-columns: repeat(2, minmax(220px, 360px));
   place-content: center;
   gap: clamp(24px, 8vw, 96px);
-  padding: 24px;
+}
+
+.main-menu-about {
+  width: min(840px, 100%);
+  padding: clamp(20px, 4vw, 34px);
+  border: 1px solid rgb(148 163 184 / 35%);
+  border-radius: 16px;
+  background: rgb(15 23 42 / 70%);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 35%);
+}
+
+.main-menu-about-title {
+  margin: 0;
+  font-size: clamp(24px, 4.5vw, 34px);
+  color: #f8fafc;
+}
+
+.main-menu-about-steps {
+  margin-top: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.main-menu-about-step {
+  padding: 12px 14px;
+  border: 1px solid rgb(148 163 184 / 20%);
+  border-radius: 12px;
+  background: rgb(15 23 42 / 45%);
+}
+
+.main-menu-about-step-title {
+  margin: 0;
+  color: #f1f5f9;
+  font-size: clamp(17px, 2.4vw, 20px);
+  font-weight: 800;
+}
+
+.main-menu-about-text {
+  margin: 8px 0 0;
+  color: #cbd5e1;
+  font-size: clamp(15px, 2vw, 19px);
+  line-height: 1.5;
 }
 
 .menu-card {
   min-height: 240px;
-  border: 2px solid #334155;
+  border: 2px solid #475569;
   border-radius: 16px;
-  background: #111827;
+  background: rgb(15 23 42 / 78%);
   color: #ffffff;
   cursor: pointer;
   box-shadow: 0 16px 40px rgb(0 0 0 / 35%);
@@ -149,8 +237,7 @@ body,
 }
 
 .menu-status {
-  grid-column: 1 / -1;
-  margin: 0;
+  margin: 22px 0 0;
   color: #fca5a5;
   text-align: center;
   font-size: 18px;
@@ -418,8 +505,25 @@ body,
   outline: none;
 }
 
+.menu-feedback-button {
+  position: absolute;
+  top: 40px;
+  right: 40px;
+  z-index: 15;
+}
+
+.game-shell.game-active .menu-feedback-button {
+  display: none;
+}
+
 @media (max-width: 640px) {
-  .main-menu {
+  .main-menu-hero {
+    min-height: calc(100vh - 90px);
+    justify-content: center;
+    padding-top: 0;
+  }
+
+  .main-menu-cards {
     grid-template-columns: minmax(220px, 360px);
     gap: 16px;
   }

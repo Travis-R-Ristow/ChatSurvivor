@@ -8,6 +8,7 @@ import {
 const OPEN_SPACE_COLOR = [0.11, 0.13, 0.17];
 const BLOCKED_SPACE_COLOR = [0.33, 0.38, 0.47];
 const SURVIVOR_COLOR = [0.91, 0.28, 0.34];
+const SURVIVOR_FLASH_COLOR = [0.98, 0.98, 1.0];
 const ZOMBIE_COLOR = [0.45, 0.82, 0.42];
 const POWERUP_COLORS = {
   pushback: [0.98, 0.45, 0.10],
@@ -24,6 +25,23 @@ const SPEED_AURA_RING_COLOR = [0.92, 0.70, 0.05];
 
 function resolveEntityColor(entity) {
   if (entity.kind === "survivor") {
+    const now = Date.now();
+    const invulnerableUntil = entity.invulnerableUntil;
+    const invulnerabilityWindowMs = entity.invulnerabilityWindowMs;
+
+    if (
+      isFiniteNumber(invulnerableUntil) &&
+      isFiniteNumber(invulnerabilityWindowMs) &&
+      invulnerableUntil > now &&
+      invulnerabilityWindowMs > 0
+    ) {
+      const remainingMs = invulnerableUntil - now;
+      const elapsedFraction = 1 - remainingMs / invulnerabilityWindowMs;
+      const flashPeriodMs = 80 + Math.max(0, Math.min(1, elapsedFraction)) * 220;
+      const flashOn = Math.floor(now / flashPeriodMs) % 2 === 0;
+      return flashOn ? SURVIVOR_FLASH_COLOR : SURVIVOR_COLOR;
+    }
+
     return SURVIVOR_COLOR;
   }
 

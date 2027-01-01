@@ -18,6 +18,7 @@ import {
   POWERUP_TYPE_SHIELD,
   POWERUP_TYPE_SLOW,
   POWERUP_TYPE_SPEED,
+  SURVIVOR_CONTACT_BOUNCE_DISTANCE,
   SURVIVOR_CONTACT_TILE_FRACTION,
   SURVIVOR_INVULNERABILITY_MS,
   SURVIVOR_MAX_HEARTS,
@@ -41,6 +42,14 @@ import { createZombieManager } from './game/zombies.js';
 import { createPowerUpManager } from './game/powerups.js';
 import { createLocalZombie } from './game/local-zombie.js';
 import { createRemoteEntitySmoother } from './game/remote-entities.js';
+import { updatePauseUi } from './game/pause-ui.js';
+import {
+  updateEffectsHud as updateEffectsHudUi,
+  updateHeartsHud,
+  updateInventoryHud
+} from './game/hud-ui.js';
+import { createRoomCodeUiController } from './game/room-code-ui.js';
+import { dispatchMessageByType } from './game/message-dispatch.js';
 
 const canvas = document.querySelector('#game');
 const mainMenu = document.querySelector('#main-menu');
@@ -74,16 +83,25 @@ const pauseSubtitle = document.querySelector('#pause-subtitle');
 const pauseResumeButton = document.querySelector('#pause-resume-button');
 const pauseToggleButton = document.querySelector('#pause-toggle-button');
 const gameShell = document.querySelector('.game-shell');
+const pauseUiElements = {
+  pauseOverlay,
+  pauseTitle,
+  pauseSubtitle,
+  pauseResumeButton,
+  pauseToggleButton
+};
 const renderer = createRenderer(canvas);
 const worldModel = createWorldModel();
+const menuPreviewWorldModel = createWorldModel();
 const input = createInputController();
 const zombieManager = createZombieManager();
 const powerUpManager = createPowerUpManager();
 const localZombie = createLocalZombie();
 const remoteSmoother = createRemoteEntitySmoother();
+const roomCodeUi = createRoomCodeUiController(roomCodeLabel, roomCodeValue);
 
 let activeSocket;
-let activeJoinCode; // can we delete this?
+let activeJoinCode;
 let activeRole;
 let survivorToken;
 let assignedZombieId;
@@ -107,22 +125,28 @@ let lastSentSurvivorX = 0;
 let lastSentSurvivorY = 0;
 let lastEntitiesSyncAt = 0;
 let lastZombieSelfStateSyncAt = 0;
+let lastZombieRelocationCheckAt = 0;
 let nextZombieInputSequence = 0;
 let zombieInputStepAccumulatorSeconds = 0;
-let roomCodeLabelResetTimeout;
 let survivorSpeedDirectionX = 0;
 let survivorSpeedDirectionY = 0;
 let remoteSurvivorLastX;
 let remoteSurvivorLastY;
 let remoteSurvivorDirectionX = 0;
 let remoteSurvivorDirectionY = 0;
+let menuPreviewInertiaVelocityX = 0;
+let menuPreviewInertiaVelocityY = 0;
+let menuPreviewDragPointerId;
+let menuPreviewDragLastX = 0;
+let menuPreviewDragLastY = 0;
+let menuPreviewDragLastTime = 0;
 
-const POWERUP_SLOT_ICONS = {
-  pushback: '↔',
-  slow: '❄',
-  speed: '⚡',
-  shield: '🛡'
-};
+const ZOMBIE_RELOCATION_FALLBACK_INTERVAL_MS = 1000;
+const MENU_PREVIEW_CAMERA_SPEED_X = 18;
+const MENU_PREVIEW_CAMERA_SPEED_Y = 11;
+const MENU_PREVIEW_DRAG_SENSITIVITY = 1.2;
+const MENU_PREVIEW_INERTIA_DAMPING = 2.2;
+const MENU_PREVIEW_MAX_FLICK_SPEED = 2400;
 
 function isPushbackPulseActive(now) {
   return now < survivorPushbackPulseVisibleUntil;
@@ -294,6 +318,7 @@ function sendEntities(force) {
       slowActive: powerUpManager.isEffectActive(POWERUP_TYPE_SLOW, now),
       speedActive: powerUpManager.isEffectActive(POWERUP_TYPE_SPEED, now),
       shieldActive: powerUpManager.isEffectActive(POWERUP_TYPE_SHIELD, now),
+      invulnerableUntil: survivorInvulnerableUntil,
       pushbackPulseSequence: survivorPushbackPulseSequence
     })
   );
@@ -329,6 +354,7 @@ function sendZombieSelfStates(force) {
       slowActive: powerUpManager.isEffectActive(POWERUP_TYPE_SLOW, now),
       speedActive: powerUpManager.isEffectActive(POWERUP_TYPE_SPEED, now),
       shieldActive: powerUpManager.isEffectActive(POWERUP_TYPE_SHIELD, now),
+      invulnerableUntil: survivorInvulnerableUntil,
       pushbackPulseSequence: survivorPushbackPulseSequence
     })
   );
@@ -372,17 +398,6 @@ function sendHealth() {
   );
 }
 
-function updateHeartsDisplay(hearts) {
-  heartElements.forEach((heartElement, index) => {
-    if (index < hearts) {
-      heartElement.classList.remove('heart-lost');
-      return;
-    }
-
-    heartElement.classList.add('heart-lost');
-  });
-}
-
 function sendInventory() {
   if (!activeSocket || activeSocket.readyState !== WebSocket.OPEN) {
     return;
@@ -398,33 +413,6 @@ function sendInventory() {
       slots: powerUpManager.getInventoryTypes()
     })
   );
-}
-
-function renderInventorySlots(slotTypes) {
-  powerUpSlots.forEach((slot, index) => {
-    const type = slotTypes[index] || '';
-    slot.dataset.type = type;
-    slot.textContent = POWERUP_SLOT_ICONS[type] || '';
-  });
-}
-
-function updateEffectsHud(now) {
-  const activeEffects = powerUpManager.getActiveEffects(now);
-
-  effectTimers.forEach((timer) => {
-    const active = activeEffects.find(
-      (effect) => effect.type === timer.dataset.effect
-    );
-
-    if (!active) {
-      timer.hidden = true;
-      return;
-    }
-
-    timer.hidden = false;
-    const fill = timer.querySelector('.effect-bar-fill');
-    fill.style.width = `${Math.max(0, Math.min(1, active.remainingFraction)) * 100}%`;
-  });
 }
 
 function activateHeldPowerUp() {
@@ -458,8 +446,8 @@ function activateHeldPowerUp() {
     sendZombieSelfStates(true);
   }
 
-  renderInventorySlots(powerUpManager.getInventoryTypes());
-  updateEffectsHud(now);
+  updateInventoryHud(powerUpSlots, powerUpManager.getInventoryTypes());
+  updateEffectsHudUi(effectTimers, powerUpManager.getActiveEffects(now));
   sendInventory();
 }
 
@@ -475,19 +463,35 @@ function applyZombieContact(now) {
   const contactDistance = worldModel.tileSize * SURVIVOR_CONTACT_TILE_FRACTION;
 
   for (const zombie of zombieManager.snapshot()) {
-    const distance = Math.hypot(
-      zombie.x - survivorWorldX,
-      zombie.y - survivorWorldY
-    );
+    const offsetX = survivorWorldX - zombie.x;
+    const offsetY = survivorWorldY - zombie.y;
+    const distance = Math.hypot(offsetX, offsetY);
 
     if (distance > contactDistance) {
       continue;
     }
 
+    const normalX = distance > 0.001 ? offsetX / distance : 1;
+    const normalY = distance > 0.001 ? offsetY / distance : 0;
+    const bounceDistance =
+      SURVIVOR_CONTACT_BOUNCE_DISTANCE + Math.max(0, contactDistance - distance);
+    const bounced = moveWithCollision(
+      worldModel,
+      survivorWorldX,
+      survivorWorldY,
+      normalX * bounceDistance,
+      normalY * bounceDistance
+    );
+    survivorWorldX = bounced.x;
+    survivorWorldY = bounced.y;
+    updateSurvivorCamera();
+
     survivorHearts -= 1;
     survivorInvulnerableUntil = now + SURVIVOR_INVULNERABILITY_MS;
-    updateHeartsDisplay(survivorHearts);
+    updateHeartsHud(heartElements, survivorHearts);
     sendHealth();
+    sendEntities(true);
+    sendZombieSelfStates(true);
 
     if (survivorHearts <= 0) {
       triggerGameOver();
@@ -548,6 +552,8 @@ function buildEntities() {
       speedAuraActive,
       speedDirectionX: survivorSpeedDirectionX,
       speedDirectionY: survivorSpeedDirectionY,
+      invulnerableUntil: survivorInvulnerableUntil,
+      invulnerabilityWindowMs: SURVIVOR_INVULNERABILITY_MS,
       shieldActive: survivorShieldActive,
       pushbackPulseProgress,
       isSelf: true
@@ -615,6 +621,9 @@ function buildEntities() {
       speedAuraActive: entity.kind === 'survivor' && speedAuraActive,
       speedDirectionX,
       speedDirectionY,
+      invulnerableUntil:
+        entity.kind === 'survivor' ? survivorInvulnerableUntil : 0,
+      invulnerabilityWindowMs: SURVIVOR_INVULNERABILITY_MS,
       shieldActive: entity.kind === 'survivor' && survivorShieldActive,
       pushbackPulseProgress:
         entity.kind === 'survivor' ? pushbackPulseProgress : null,
@@ -652,11 +661,219 @@ function renderFrame() {
   });
 }
 
+function renderMenuPreviewFrame() {
+  if (!renderer.hasContext()) {
+    renderer.renderFallback();
+    return;
+  }
+
+  if (menuPreviewWorldModel.ownedWorld.size === 0) {
+    reconcileOwnedWorld(
+      menuPreviewWorldModel,
+      'survivor',
+      renderer.getCanvasWidth(),
+      renderer.getCanvasHeight(),
+      Date.now()
+    );
+  }
+
+  renderer.renderFrame({
+    chunks: [...menuPreviewWorldModel.ownedWorld.values()],
+    cameraX: menuPreviewWorldModel.cameraX,
+    cameraY: menuPreviewWorldModel.cameraY,
+    chunkSize: menuPreviewWorldModel.chunkSize,
+    chunkGridSize: menuPreviewWorldModel.chunkGridSize,
+    tileSize: menuPreviewWorldModel.tileSize,
+    entities: []
+  });
+}
+
+function renderCurrentFrame() {
+  if (gameState === GAME_STATE_MAIN_MENU || gameState === GAME_STATE_ZOMBIE_LOBBY) {
+    renderMenuPreviewFrame();
+    return;
+  }
+
+  renderFrame();
+}
+
 function enterGame() {
+  resetMenuPreviewDragState(true);
   gameState = GAME_STATE_IN_GAME;
   applyGameState();
   renderFrame();
 }
+
+function handleRoomJoinedMessage(message) {
+  activeRole = message.role;
+  assignedZombieId = message.assignedId;
+  isPaused = false;
+  pauseReason = 'manual';
+  survivorPushbackPulseSequence = 0;
+  lastReceivedPushbackPulseSequence = 0;
+  survivorPushbackPulseStartedAt = 0;
+  survivorPushbackPulseVisibleUntil = 0;
+  lastZombieRelocationCheckAt = 0;
+  survivorSpeedDirectionX = 0;
+  survivorSpeedDirectionY = 0;
+  remoteSurvivorLastX = undefined;
+  remoteSurvivorLastY = undefined;
+  remoteSurvivorDirectionX = 0;
+  remoteSurvivorDirectionY = 0;
+  survivorHearts = SURVIVOR_MAX_HEARTS;
+  survivorSpeedActive = false;
+  survivorShieldActive = false;
+  updateHeartsHud(heartElements, SURVIVOR_MAX_HEARTS);
+  updateInventoryHud(powerUpSlots, []);
+
+  if (activeRole === 'zombie') {
+    localZombie.reset();
+    remoteSmoother.reset();
+    remoteSmoother.setSurvivor(message.survivorX, message.survivorY);
+    worldModel.cameraX = message.survivorX;
+    worldModel.cameraY = message.survivorY;
+  }
+
+  enterGame();
+  reconcileOwnedWorld(
+    worldModel,
+    activeRole,
+    renderer.getCanvasWidth(),
+    renderer.getCanvasHeight(),
+    Date.now()
+  );
+
+  if (activeRole === 'survivor') {
+    const spawn = findOpenTileCenter(worldModel, 0, 0, 24);
+    survivorWorldX = spawn.x;
+    survivorWorldY = spawn.y;
+    worldModel.cameraX = spawn.x;
+    worldModel.cameraY = spawn.y;
+    reconcileOwnedWorld(
+      worldModel,
+      activeRole,
+      renderer.getCanvasWidth(),
+      renderer.getCanvasHeight(),
+      Date.now()
+    );
+    powerUpManager.start(Date.now());
+  }
+
+  sendWorldSync(true);
+  sendSurvivorState(true);
+  sendZombieSelfStates(true);
+}
+
+function handleEntityStateMessage(message) {
+  if (activeRole !== 'zombie') {
+    return;
+  }
+
+  remoteSmoother.syncZombies(message.entities, assignedZombieId);
+  zombieSlowActive = message.slowActive === true;
+  survivorSpeedActive = message.speedActive === true;
+  survivorShieldActive = message.shieldActive === true;
+  survivorInvulnerableUntil = message.invulnerableUntil;
+  applyRemotePushbackPulse(message.pushbackPulseSequence);
+}
+
+function handleZombieSelfStateMessage(message) {
+  if (activeRole !== 'zombie') {
+    return;
+  }
+
+  zombieSlowActive = message.slowActive === true;
+  survivorSpeedActive = message.speedActive === true;
+  survivorShieldActive = message.shieldActive === true;
+  survivorInvulnerableUntil = message.invulnerableUntil;
+  applyRemotePushbackPulse(message.pushbackPulseSequence);
+  localZombie.reconcileAuthoritative(
+    worldModel,
+    message.x,
+    message.y,
+    message.lastProcessedInputSequence,
+    {
+      ignoreErrorDistance: 8,
+      snapErrorDistance: 64,
+      blendDurationSeconds: 0.16
+    }
+  );
+}
+
+function handleZombieJoinedMessage(message) {
+  if (activeRole !== 'survivor') {
+    return;
+  }
+
+  zombieManager.spawn(
+    message.zombieId,
+    worldModel,
+    survivorWorldX,
+    survivorWorldY,
+    renderer.getCanvasWidth(),
+    renderer.getCanvasHeight()
+  );
+  sendEntities(true);
+  sendZombieSelfStates(true);
+  sendHealth();
+  sendInventory();
+}
+
+function handleZombieLeftMessage(message) {
+  if (activeRole !== 'survivor') {
+    return;
+  }
+
+  zombieManager.remove(message.zombieId);
+  sendEntities(true);
+}
+
+function handleZombieInputMessage(message) {
+  if (activeRole !== 'survivor') {
+    return;
+  }
+
+  zombieManager.setInput(
+    message.zombieId,
+    message.inputX,
+    message.inputY,
+    message.inputSequence
+  );
+}
+
+const socketMessageHandlers = {
+  roomJoined: handleRoomJoinedMessage,
+  pauseState(message) {
+    setPauseState(message.paused === true, message.reason);
+  },
+  worldState(message) {
+    applyWorldState(worldModel, message);
+    renderFrame();
+  },
+  survivorState(message) {
+    remoteSmoother.setSurvivor(message.survivorX, message.survivorY);
+  },
+  entityState: handleEntityStateMessage,
+  zombieSelfState: handleZombieSelfStateMessage,
+  healthState(message) {
+    if (activeRole === 'zombie') {
+      updateHeartsHud(heartElements, message.hearts);
+    }
+  },
+  inventoryState(message) {
+    if (activeRole === 'zombie') {
+      updateInventoryHud(powerUpSlots, message.slots);
+    }
+  },
+  gameOver() {
+    if (activeRole === 'zombie') {
+      showGameOver('won');
+    }
+  },
+  zombieJoined: handleZombieJoinedMessage,
+  zombieLeft: handleZombieLeftMessage,
+  zombieInput: handleZombieInputMessage
+};
 
 function connectRoom(joinCode, role, survivorAuthToken) {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -679,179 +896,7 @@ function connectRoom(joinCode, role, survivorAuthToken) {
 
   activeSocket.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
-
-    if (message.type === 'roomJoined') {
-      activeRole = message.role;
-      assignedZombieId = message.assignedId;
-      isPaused = false;
-      pauseReason = 'manual';
-      survivorPushbackPulseSequence = 0;
-      lastReceivedPushbackPulseSequence = 0;
-      survivorPushbackPulseStartedAt = 0;
-      survivorPushbackPulseVisibleUntil = 0;
-      survivorSpeedDirectionX = 0;
-      survivorSpeedDirectionY = 0;
-      remoteSurvivorLastX = undefined;
-      remoteSurvivorLastY = undefined;
-      remoteSurvivorDirectionX = 0;
-      remoteSurvivorDirectionY = 0;
-      survivorHearts = SURVIVOR_MAX_HEARTS;
-      survivorSpeedActive = false;
-      survivorShieldActive = false;
-      updateHeartsDisplay(SURVIVOR_MAX_HEARTS);
-      renderInventorySlots([]);
-
-      if (activeRole === 'zombie') {
-        localZombie.reset();
-        remoteSmoother.reset();
-        remoteSmoother.setSurvivor(message.survivorX, message.survivorY);
-        worldModel.cameraX = message.survivorX;
-        worldModel.cameraY = message.survivorY;
-      }
-
-      enterGame();
-      reconcileOwnedWorld(
-        worldModel,
-        activeRole,
-        renderer.getCanvasWidth(),
-        renderer.getCanvasHeight(),
-        Date.now()
-      );
-
-      if (activeRole === 'survivor') {
-        const spawn = findOpenTileCenter(worldModel, 0, 0, 24);
-        survivorWorldX = spawn.x;
-        survivorWorldY = spawn.y;
-        worldModel.cameraX = spawn.x;
-        worldModel.cameraY = spawn.y;
-        reconcileOwnedWorld(
-          worldModel,
-          activeRole,
-          renderer.getCanvasWidth(),
-          renderer.getCanvasHeight(),
-          Date.now()
-        );
-        powerUpManager.start(Date.now());
-      }
-
-      sendWorldSync(true);
-      sendSurvivorState(true);
-      sendZombieSelfStates(true);
-      return;
-    }
-
-    if (message.type === 'pauseState') {
-      setPauseState(message.paused === true, message.reason);
-      return;
-    }
-
-    if (message.type === 'worldState') {
-      applyWorldState(worldModel, message);
-      renderFrame();
-      return;
-    }
-
-    if (message.type === 'survivorState') {
-      remoteSmoother.setSurvivor(message.survivorX, message.survivorY);
-      return;
-    }
-
-    if (message.type === 'entityState') {
-      if (activeRole === 'zombie') {
-        remoteSmoother.syncZombies(message.entities, assignedZombieId);
-        zombieSlowActive = message.slowActive === true;
-        survivorSpeedActive = message.speedActive === true;
-        survivorShieldActive = message.shieldActive === true;
-        applyRemotePushbackPulse(message.pushbackPulseSequence);
-      }
-
-      return;
-    }
-
-    if (message.type === 'zombieSelfState') {
-      if (activeRole === 'zombie') {
-        zombieSlowActive = message.slowActive === true;
-        survivorSpeedActive = message.speedActive === true;
-        survivorShieldActive = message.shieldActive === true;
-        applyRemotePushbackPulse(message.pushbackPulseSequence);
-        localZombie.reconcileAuthoritative(
-          worldModel,
-          message.x,
-          message.y,
-          message.lastProcessedInputSequence,
-          {
-            ignoreErrorDistance: 8,
-            snapErrorDistance: 64,
-            blendDurationSeconds: 0.16
-          }
-        );
-      }
-
-      return;
-    }
-
-    if (message.type === 'healthState') {
-      if (activeRole === 'zombie') {
-        updateHeartsDisplay(message.hearts);
-      }
-
-      return;
-    }
-
-    if (message.type === 'inventoryState') {
-      if (activeRole === 'zombie') {
-        renderInventorySlots(message.slots);
-      }
-
-      return;
-    }
-
-    if (message.type === 'gameOver') {
-      if (activeRole === 'zombie') {
-        showGameOver('won');
-      }
-
-      return;
-    }
-
-    if (message.type === 'zombieJoined') {
-      if (activeRole === 'survivor') {
-        zombieManager.spawn(
-          message.zombieId,
-          worldModel,
-          survivorWorldX,
-          survivorWorldY,
-          renderer.getCanvasWidth(),
-          renderer.getCanvasHeight()
-        );
-        sendEntities(true);
-        sendZombieSelfStates(true);
-        sendHealth();
-        sendInventory();
-      }
-
-      return;
-    }
-
-    if (message.type === 'zombieLeft') {
-      if (activeRole === 'survivor') {
-        zombieManager.remove(message.zombieId);
-        sendEntities(true);
-      }
-
-      return;
-    }
-
-    if (message.type === 'zombieInput') {
-      if (activeRole === 'survivor') {
-        zombieManager.setInput(
-          message.zombieId,
-          message.inputX,
-          message.inputY,
-          message.inputSequence
-        );
-      }
-    }
+    dispatchMessageByType(message, socketMessageHandlers);
   });
 
   activeSocket.addEventListener('close', (event) => {
@@ -876,42 +921,21 @@ function applyGameState() {
   const isZombieLobby = gameState === GAME_STATE_ZOMBIE_LOBBY;
   const isInGame = gameState === GAME_STATE_IN_GAME;
   const isGameOver = gameState === GAME_STATE_GAME_OVER;
-  const isPausedGame = isInGame && isPaused;
+  const isMenuPreview = isMainMenu || isZombieLobby;
   mainMenu.hidden = !isMainMenu;
   zombieLobby.hidden = !isZombieLobby;
-  canvas.hidden = !(isInGame || isGameOver);
+  canvas.hidden = false;
   roomCodeHud.hidden = !(isInGame && activeRole === 'survivor');
   heartsHud.hidden = !isInGame;
   powerUpsHud.hidden = !isInGame;
   effectsHud.hidden = !(isInGame && activeRole === 'survivor');
   gameOverPanel.hidden = !isGameOver;
-  pauseOverlay.hidden = !isPausedGame;
-  pauseResumeButton.hidden = !(isPausedGame && activeRole === 'survivor');
-  pauseToggleButton.hidden = !(isInGame && activeRole === 'survivor');
-
-  if (isPausedGame) {
-    pauseTitle.textContent = 'Paused';
-
-    if (activeRole === 'survivor') {
-      if (pauseReason === 'focus') {
-        pauseSubtitle.textContent = 'Press Resume or Esc to continue';
-      } else {
-        pauseSubtitle.textContent = 'Press Resume or Esc to continue';
-      }
-    } else {
-      pauseSubtitle.textContent = 'Waiting for host to resume the game.';
-    }
-  }
-
-  if (isPausedGame) {
-    pauseToggleButton.textContent = '▶';
-    pauseToggleButton.setAttribute('aria-label', 'Resume game');
-    pauseToggleButton.title = 'Resume game';
-  } else {
-    pauseToggleButton.textContent = '⏸';
-    pauseToggleButton.setAttribute('aria-label', 'Pause game');
-    pauseToggleButton.title = 'Pause game';
-  }
+  updatePauseUi(pauseUiElements, {
+    isInGame,
+    isPaused,
+    activeRole
+  });
+  gameShell.classList.toggle('menu-preview', isMenuPreview);
 
   if (isInGame || isGameOver) {
     gameShell.classList.add('game-active');
@@ -941,72 +965,8 @@ function clearMenuStatus() {
   menuStatus.hidden = true;
 }
 
-function isValidJoinCode(joinCode) {
-  return /^\d{6}$/.test(joinCode);
-}
-
-function setRoomCodeLabelText(text) {
-  if (!roomCodeLabel) {
-    return;
-  }
-
-  if (roomCodeLabelResetTimeout) {
-    clearTimeout(roomCodeLabelResetTimeout);
-  }
-
-  roomCodeLabel.textContent = text;
-
-  roomCodeLabelResetTimeout = setTimeout(() => {
-    roomCodeLabel.textContent = 'Join Code';
-    roomCodeLabelResetTimeout = undefined;
-  }, 1400);
-}
-
-function getCurrentJoinCode() {
-  if (isValidJoinCode(activeJoinCode)) {
-    return activeJoinCode;
-  }
-
-  const parsedValue = roomCodeValue.textContent.replace(/\D/g, '');
-
-  if (isValidJoinCode(parsedValue)) {
-    return parsedValue;
-  }
-
-  return null;
-}
-
-async function copyTextToClipboard(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fallback to execCommand below.
-    }
-  }
-
-  const copyTarget = document.createElement('textarea');
-  copyTarget.value = text;
-  copyTarget.setAttribute('readonly', 'readonly');
-  copyTarget.style.position = 'absolute';
-  copyTarget.style.left = '-9999px';
-  document.body.append(copyTarget);
-  copyTarget.select();
-  const copied = document.execCommand('copy');
-  copyTarget.remove();
-  return copied;
-}
-
-function createZombieShareLink(joinCode) {
-  const shareUrl = new URL(window.location.href);
-  shareUrl.searchParams.set('role', 'zombie');
-  shareUrl.searchParams.set('join', joinCode);
-  return shareUrl.toString();
-}
-
 async function joinZombieRoom(joinCode, reportThroughInput) {
-  if (!isValidJoinCode(joinCode)) {
+  if (!roomCodeUi.isValidJoinCode(joinCode)) {
     if (reportThroughInput) {
       joinCodeInput.setCustomValidity('Enter a six-digit join code');
       joinCodeInput.reportValidity();
@@ -1075,6 +1035,7 @@ async function attemptZombieAutoJoinFromUrl() {
 }
 
 function resetSession() {
+  resetMenuPreviewDragState(true);
   activeRole = undefined;
   activeJoinCode = undefined;
   survivorToken = undefined;
@@ -1103,24 +1064,17 @@ function resetSession() {
   lastSentSurvivorY = 0;
   lastEntitiesSyncAt = 0;
   lastZombieSelfStateSyncAt = 0;
+  lastZombieRelocationCheckAt = 0;
   nextZombieInputSequence = 0;
   zombieInputStepAccumulatorSeconds = 0;
   zombieManager.clear();
   powerUpManager.clear();
   localZombie.reset();
   remoteSmoother.reset();
-  renderInventorySlots([]);
-  updateEffectsHud(Date.now());
+  updateInventoryHud(powerUpSlots, []);
+  updateEffectsHudUi(effectTimers, powerUpManager.getActiveEffects(Date.now()));
   resetWorldModel(worldModel);
-
-  if (roomCodeLabelResetTimeout) {
-    clearTimeout(roomCodeLabelResetTimeout);
-    roomCodeLabelResetTimeout = undefined;
-  }
-
-  if (roomCodeLabel) {
-    roomCodeLabel.textContent = 'Join Code';
-  }
+  roomCodeUi.reset();
 }
 
 function moveSurvivor(deltaSeconds, now) {
@@ -1224,6 +1178,220 @@ function updateZombieCamera() {
   }
 }
 
+function relocateZombiesIfNeeded(nowMs, removedChunkCount) {
+  const relocationFallbackReady =
+    nowMs - lastZombieRelocationCheckAt >= ZOMBIE_RELOCATION_FALLBACK_INTERVAL_MS;
+
+  if (removedChunkCount <= 0 && !relocationFallbackReady) {
+    return;
+  }
+
+  zombieManager.relocateOutsideLoadedWorld(
+    worldModel,
+    survivorWorldX,
+    survivorWorldY,
+    renderer.getCanvasWidth(),
+    renderer.getCanvasHeight()
+  );
+  lastZombieRelocationCheckAt = nowMs;
+}
+
+function runSurvivorTick(deltaSeconds) {
+  const nowMs = Date.now();
+  survivorShieldActive = powerUpManager.isEffectActive(POWERUP_TYPE_SHIELD, nowMs);
+  moveSurvivor(deltaSeconds, nowMs);
+  const removedChunkCount = reconcileOwnedWorld(
+    worldModel,
+    activeRole,
+    renderer.getCanvasWidth(),
+    renderer.getCanvasHeight(),
+    nowMs
+  );
+  relocateZombiesIfNeeded(nowMs, removedChunkCount);
+  zombieManager.integrate(
+    worldModel,
+    deltaSeconds,
+    survivorWorldX,
+    survivorWorldY,
+    powerUpManager.isEffectActive(POWERUP_TYPE_SLOW, nowMs)
+  );
+
+  if (survivorShieldActive) {
+    zombieManager.pushAwayFrom(
+      worldModel,
+      survivorWorldX,
+      survivorWorldY,
+      POWERUP_SHIELD_RADIUS,
+      POWERUP_SHIELD_PUSH_DISTANCE
+    );
+  }
+
+  applyZombieContact(nowMs);
+
+  const inventoryChanged = powerUpManager.update(
+    nowMs,
+    worldModel,
+    survivorWorldX,
+    survivorWorldY,
+    renderer.getCanvasWidth(),
+    renderer.getCanvasHeight()
+  );
+
+  if (inventoryChanged) {
+    updateInventoryHud(powerUpSlots, powerUpManager.getInventoryTypes());
+    sendInventory();
+  }
+
+  updateEffectsHudUi(effectTimers, powerUpManager.getActiveEffects(nowMs));
+  sendWorldSync(false);
+  sendSurvivorState(false);
+  sendEntities(false);
+  sendZombieSelfStates(false);
+}
+
+function runZombieTick(deltaSeconds) {
+  const stepSeconds = ZOMBIE_SELF_STATE_BROADCAST_INTERVAL_MS / 1000;
+  zombieInputStepAccumulatorSeconds += deltaSeconds;
+
+  while (zombieInputStepAccumulatorSeconds >= stepSeconds) {
+    const direction = input.getDirectionAxis();
+    nextZombieInputSequence += 1;
+    sendZombieInputSample(direction.x, direction.y, nextZombieInputSequence);
+    localZombie.applyInputStep(
+      worldModel,
+      direction.x,
+      direction.y,
+      resolveZombieSpeed(),
+      stepSeconds,
+      nextZombieInputSequence
+    );
+    zombieInputStepAccumulatorSeconds -= stepSeconds;
+  }
+
+  localZombie.advanceCorrection(deltaSeconds);
+  remoteSmoother.advance(deltaSeconds);
+  updateZombieCamera();
+}
+
+function isMenuPreviewState() {
+  return gameState === GAME_STATE_MAIN_MENU || gameState === GAME_STATE_ZOMBIE_LOBBY;
+}
+
+function isMenuPreviewDragOrigin(target) {
+  if (!(target instanceof Element)) {
+    return false;
+  }
+
+  if (!target.closest('#main-menu, #zombie-lobby')) {
+    return false;
+  }
+
+  if (target.closest('button, input, textarea, select, a, [data-lt3-feedback], label')) {
+    return false;
+  }
+
+  return true;
+}
+
+function beginMenuPreviewDrag(event) {
+  if (!isMenuPreviewState()) {
+    return;
+  }
+
+  if (!isMenuPreviewDragOrigin(event.target)) {
+    return;
+  }
+
+  menuPreviewDragPointerId = event.pointerId;
+  menuPreviewDragLastX = event.clientX;
+  menuPreviewDragLastY = event.clientY;
+  menuPreviewDragLastTime = event.timeStamp;
+  menuPreviewInertiaVelocityX = 0;
+  menuPreviewInertiaVelocityY = 0;
+  mainMenu.setPointerCapture(event.pointerId);
+  event.preventDefault();
+}
+
+function updateMenuPreviewDrag(event) {
+  if (menuPreviewDragPointerId !== event.pointerId) {
+    return;
+  }
+
+  if (!isMenuPreviewState()) {
+    return;
+  }
+
+  const deltaX = (event.clientX - menuPreviewDragLastX) * MENU_PREVIEW_DRAG_SENSITIVITY;
+  const deltaY = (event.clientY - menuPreviewDragLastY) * MENU_PREVIEW_DRAG_SENSITIVITY;
+  const deltaSeconds = Math.max(0.001, (event.timeStamp - menuPreviewDragLastTime) / 1000);
+
+  menuPreviewWorldModel.cameraX -= deltaX;
+  menuPreviewWorldModel.cameraY -= deltaY;
+  menuPreviewInertiaVelocityX = Math.max(
+    -MENU_PREVIEW_MAX_FLICK_SPEED,
+    Math.min(MENU_PREVIEW_MAX_FLICK_SPEED, -deltaX / deltaSeconds),
+  );
+  menuPreviewInertiaVelocityY = Math.max(
+    -MENU_PREVIEW_MAX_FLICK_SPEED,
+    Math.min(MENU_PREVIEW_MAX_FLICK_SPEED, -deltaY / deltaSeconds),
+  );
+  menuPreviewDragLastX = event.clientX;
+  menuPreviewDragLastY = event.clientY;
+  menuPreviewDragLastTime = event.timeStamp;
+  event.preventDefault();
+}
+
+function endMenuPreviewDrag(event) {
+  if (menuPreviewDragPointerId !== event.pointerId) {
+    return;
+  }
+
+  menuPreviewDragPointerId = undefined;
+
+  if (mainMenu.hasPointerCapture(event.pointerId)) {
+    mainMenu.releasePointerCapture(event.pointerId);
+  }
+}
+
+function resetMenuPreviewDragState(clearInertia) {
+  if (
+    typeof menuPreviewDragPointerId === 'number' &&
+    mainMenu.hasPointerCapture(menuPreviewDragPointerId)
+  ) {
+    mainMenu.releasePointerCapture(menuPreviewDragPointerId);
+  }
+
+  menuPreviewDragPointerId = undefined;
+  menuPreviewDragLastTime = 0;
+
+  if (clearInertia) {
+    menuPreviewInertiaVelocityX = 0;
+    menuPreviewInertiaVelocityY = 0;
+  }
+}
+
+function runMenuPreviewTick(deltaSeconds) {
+  const dragActive = typeof menuPreviewDragPointerId === 'number';
+
+  if (!dragActive) {
+    menuPreviewWorldModel.cameraX +=
+      (MENU_PREVIEW_CAMERA_SPEED_X + menuPreviewInertiaVelocityX) * deltaSeconds;
+    menuPreviewWorldModel.cameraY +=
+      (MENU_PREVIEW_CAMERA_SPEED_Y + menuPreviewInertiaVelocityY) * deltaSeconds;
+    const dampingFactor = Math.exp(-MENU_PREVIEW_INERTIA_DAMPING * deltaSeconds);
+    menuPreviewInertiaVelocityX *= dampingFactor;
+    menuPreviewInertiaVelocityY *= dampingFactor;
+  }
+
+  reconcileOwnedWorld(
+    menuPreviewWorldModel,
+    'survivor',
+    renderer.getCanvasWidth(),
+    renderer.getCanvasHeight(),
+    Date.now()
+  );
+}
+
 function tick(now) {
   const deltaMilliseconds = Math.min(now - lastFrameAt, 50);
   lastFrameAt = now;
@@ -1231,85 +1399,15 @@ function tick(now) {
 
   if (gameState === GAME_STATE_IN_GAME) {
     if (!isPaused && activeRole === 'survivor') {
-      const nowMs = Date.now();
-      survivorShieldActive = powerUpManager.isEffectActive(POWERUP_TYPE_SHIELD, nowMs);
-      moveSurvivor(deltaSeconds, nowMs);
-      reconcileOwnedWorld(
-        worldModel,
-        activeRole,
-        renderer.getCanvasWidth(),
-        renderer.getCanvasHeight(),
-        nowMs
-      );
-      zombieManager.relocateOutsideLoadedWorld(
-        worldModel,
-        survivorWorldX,
-        survivorWorldY,
-        renderer.getCanvasWidth(),
-        renderer.getCanvasHeight()
-      );
-      zombieManager.integrate(
-        worldModel,
-        deltaSeconds,
-        survivorWorldX,
-        survivorWorldY,
-        powerUpManager.isEffectActive(POWERUP_TYPE_SLOW, nowMs)
-      );
-      if (survivorShieldActive) {
-        zombieManager.pushAwayFrom(
-          worldModel,
-          survivorWorldX,
-          survivorWorldY,
-          POWERUP_SHIELD_RADIUS,
-          POWERUP_SHIELD_PUSH_DISTANCE
-        );
-      }
-      applyZombieContact(nowMs);
-
-      const inventoryChanged = powerUpManager.update(
-        nowMs,
-        worldModel,
-        survivorWorldX,
-        survivorWorldY,
-        renderer.getCanvasWidth(),
-        renderer.getCanvasHeight()
-      );
-
-      if (inventoryChanged) {
-        renderInventorySlots(powerUpManager.getInventoryTypes());
-        sendInventory();
-      }
-
-      updateEffectsHud(nowMs);
-      sendWorldSync(false);
-      sendSurvivorState(false);
-      sendEntities(false);
-      sendZombieSelfStates(false);
+      runSurvivorTick(deltaSeconds);
     } else if (!isPaused && activeRole === 'zombie') {
-      const stepSeconds = ZOMBIE_SELF_STATE_BROADCAST_INTERVAL_MS / 1000;
-      zombieInputStepAccumulatorSeconds += deltaSeconds;
-
-      while (zombieInputStepAccumulatorSeconds >= stepSeconds) {
-        const direction = input.getDirectionAxis();
-        nextZombieInputSequence += 1;
-        sendZombieInputSample(direction.x, direction.y, nextZombieInputSequence);
-        localZombie.applyInputStep(
-          worldModel,
-          direction.x,
-          direction.y,
-          resolveZombieSpeed(),
-          stepSeconds,
-          nextZombieInputSequence
-        );
-        zombieInputStepAccumulatorSeconds -= stepSeconds;
-      }
-
-      localZombie.advanceCorrection(deltaSeconds);
-      remoteSmoother.advance(deltaSeconds);
-      updateZombieCamera();
+      runZombieTick(deltaSeconds);
     }
 
     renderFrame();
+  } else if (gameState === GAME_STATE_MAIN_MENU || gameState === GAME_STATE_ZOMBIE_LOBBY) {
+    runMenuPreviewTick(deltaSeconds);
+    renderMenuPreviewFrame();
   }
 
   requestAnimationFrame(tick);
@@ -1367,41 +1465,18 @@ joinButton.addEventListener('click', async () => {
 });
 
 copyCodeButton.addEventListener('click', async () => {
-  const joinCode = getCurrentJoinCode();
-
-  if (!joinCode) {
-    setRoomCodeLabelText('Code unavailable');
-    return;
-  }
-
-  const copied = await copyTextToClipboard(joinCode);
-
-  if (!copied) {
-    setRoomCodeLabelText('Copy failed');
-    return;
-  }
-
-  setRoomCodeLabelText('Code copied');
+  await roomCodeUi.copyJoinCode(activeJoinCode);
 });
 
 shareLinkButton.addEventListener('click', async () => {
-  const joinCode = getCurrentJoinCode();
-
-  if (!joinCode) {
-    setRoomCodeLabelText('Code unavailable');
-    return;
-  }
-
-  const shareLink = createZombieShareLink(joinCode);
-  const copied = await copyTextToClipboard(shareLink);
-
-  if (!copied) {
-    setRoomCodeLabelText('Share failed');
-    return;
-  }
-
-  setRoomCodeLabelText('Share copied');
+  await roomCodeUi.copyShareLink(activeJoinCode);
 });
+
+mainMenu.addEventListener('pointerdown', beginMenuPreviewDrag);
+mainMenu.addEventListener('pointermove', updateMenuPreviewDrag);
+mainMenu.addEventListener('pointerup', endMenuPreviewDrag);
+mainMenu.addEventListener('pointercancel', endMenuPreviewDrag);
+mainMenu.addEventListener('lostpointercapture', endMenuPreviewDrag);
 
 pauseToggleButton.addEventListener('click', () => {
   toggleHostPause();
@@ -1424,7 +1499,7 @@ canvas.addEventListener('webglcontextlost', (event) => {
   renderer.renderFallback();
 });
 
-canvas.addEventListener('webglcontextrestored', renderFrame);
+canvas.addEventListener('webglcontextrestored', renderCurrentFrame);
 
 window.addEventListener('keydown', (event) => {
   if (event.code === 'Escape') {
@@ -1473,7 +1548,7 @@ window.addEventListener('blur', () => {
 });
 
 window.addEventListener('resize', () => {
-  renderFrame();
+  renderCurrentFrame();
   reconcileOwnedWorld(
     worldModel,
     activeRole,
@@ -1485,6 +1560,6 @@ window.addEventListener('resize', () => {
 });
 
 applyGameState();
-renderFrame();
+renderCurrentFrame();
 attemptZombieAutoJoinFromUrl();
 requestAnimationFrame(tick);

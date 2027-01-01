@@ -52,6 +52,7 @@ type SyncEntitiesRequest = {
   slowActive: boolean;
   shieldActive: boolean;
   speedActive: boolean;
+  invulnerableUntil: number;
   pushbackPulseSequence: number;
 };
 
@@ -68,6 +69,7 @@ type SyncZombieSelfStatesRequest = {
   slowActive: boolean;
   shieldActive: boolean;
   speedActive: boolean;
+  invulnerableUntil: number;
   pushbackPulseSequence: number;
 };
 
@@ -377,6 +379,10 @@ function isSyncEntitiesRequest(message: Record<string, unknown>): message is Syn
     return false;
   }
 
+  if (typeof message.invulnerableUntil !== "number" || Number.isNaN(message.invulnerableUntil)) {
+    return false;
+  }
+
   if (
     typeof message.pushbackPulseSequence !== "number" ||
     Number.isNaN(message.pushbackPulseSequence) ||
@@ -413,6 +419,10 @@ function isSyncZombieSelfStatesRequest(message: Record<string, unknown>): messag
   }
 
   if (typeof message.speedActive !== "boolean") {
+    return false;
+  }
+
+  if (typeof message.invulnerableUntil !== "number" || Number.isNaN(message.invulnerableUntil)) {
     return false;
   }
 
@@ -728,6 +738,7 @@ function broadcastEntities(room: Room, request: SyncEntitiesRequest): void {
     slowActive: request.slowActive,
     shieldActive: request.shieldActive,
     speedActive: request.speedActive,
+    invulnerableUntil: request.invulnerableUntil,
     pushbackPulseSequence: request.pushbackPulseSequence,
   });
   roomEntitySnapshots.set(room.joinCode, entityMessage);
@@ -766,6 +777,7 @@ function sendZombieSelfStates(room: Room, request: SyncZombieSelfStatesRequest):
       slowActive: request.slowActive,
       shieldActive: request.shieldActive,
       speedActive: request.speedActive,
+      invulnerableUntil: request.invulnerableUntil,
       pushbackPulseSequence: request.pushbackPulseSequence,
     });
     existingSnapshots.set(state.id, selfStateMessage);

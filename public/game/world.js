@@ -86,7 +86,7 @@ export function createWorldModel() {
 
 export function reconcileOwnedWorld(model, activeRole, viewportWidth, viewportHeight, now) {
   if (activeRole !== "survivor") {
-    return;
+    return 0;
   }
 
   const requiredCoordinates = getRequiredChunkCoordinates(
@@ -128,6 +128,8 @@ export function reconcileOwnedWorld(model, activeRole, viewportWidth, viewportHe
     }
   }
 
+  let removedChunkCount = 0;
+
   for (const [chunkKey, chunk] of model.ownedWorld) {
     if (chunk.expiresAt === null || chunk.expiresAt > now) {
       continue;
@@ -139,7 +141,10 @@ export function reconcileOwnedWorld(model, activeRole, viewportWidth, viewportHe
       chunkX: chunk.chunkX,
       chunkY: chunk.chunkY,
     });
+    removedChunkCount += 1;
   }
+
+  return removedChunkCount;
 }
 
 export function createWorldSyncPayload(model, activeRole, viewportWidth, viewportHeight, force, now) {
