@@ -67,6 +67,11 @@ export function createLocalZombie() {
     return { x: replayX, y: replayY };
   }
 
+  function clearPendingInputs() {
+    pendingInputs = [];
+    activeCorrection = null;
+  }
+
   function reconcileAuthoritative(model, authoritativeX, authoritativeY, lastProcessedInputSequence, options) {
     const ignoreErrorDistance = options?.ignoreErrorDistance ?? DEFAULT_IGNORE_ERROR_DISTANCE;
     const snapErrorDistance = options?.snapErrorDistance ?? DEFAULT_SNAP_ERROR_DISTANCE;
@@ -136,6 +141,7 @@ export function createLocalZombie() {
   return {
     reset,
     applyInputStep,
+    clearPendingInputs,
     reconcileAuthoritative,
     advanceCorrection,
     getPosition,

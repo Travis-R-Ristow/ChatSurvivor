@@ -100,6 +100,11 @@ type SyncPauseStateRequest = {
   reason?: string;
 };
 
+type SyncRuntimeConfigRequest = {
+  type: "syncRuntimeConfig";
+  changes: Record<string, number | string>;
+};
+
 type ClientMessage =
   | JoinRequest
   | SyncWorldStateRequest
@@ -110,7 +115,8 @@ type ClientMessage =
   | SyncHealthRequest
   | GameOverRequest
   | SyncInventoryRequest
-  | SyncPauseStateRequest;
+  | SyncPauseStateRequest
+  | SyncRuntimeConfigRequest;
 
 const ROOM_NOT_FOUND = "Room not found";
 const INVALID_MESSAGE = "Invalid message";
@@ -128,6 +134,87 @@ const roomZombieSockets = new Map<string, Map<string, WebSocket>>();
 const roomEntitySnapshots = new Map<string, string>();
 const roomZombieSelfSnapshots = new Map<string, Map<string, string>>();
 const roomPauseStates = new Map<string, boolean>();
+const roomRuntimeConfigSnapshots = new Map<string, string>();
+const runtimeConfigNumericKeys = new Set([
+  "chunkDeleteDelayMs",
+  "defaultChunkSize",
+  "defaultChunkGridSize",
+  "defaultTileSize",
+  "wallDensityPercent",
+  "keepPaddingChunks",
+  "survivorMovementSpeed",
+  "zombieMovementSpeed",
+  "zombieSpawnScreenFractionMin",
+  "zombieSpawnScreenFractionMax",
+  "movableZoneFraction",
+  "entitySizeTileFraction",
+  "survivorMaxHearts",
+  "survivorInvulnerabilityMs",
+  "survivorContactTileFraction",
+  "survivorContactBounceDistance",
+  "powerupSpawnMinMs",
+  "powerupSpawnMaxMs",
+  "powerupMaxHeld",
+  "powerupPickupTileFraction",
+  "powerupSpeedBoostMs",
+  "powerupSlowMs",
+  "powerupShieldMs",
+  "survivorSpeedBoostMultiplier",
+  "zombieSlowMultiplier",
+  "powerupSlowRadius",
+  "powerupPushbackRadius",
+  "powerupPushbackEdgePadding",
+  "powerupShieldRadius",
+  "powerupShieldPushDistance",
+  "powerupPushbackVisualMs",
+  "worldSyncMinIntervalMs",
+  "losRayRadiusTiles",
+  "networkBroadcastIntervalMs",
+  "remoteEntityBroadcastIntervalMs",
+  "zombieSelfStateBroadcastIntervalMs",
+  "zombieDriftSnapDistance",
+  "remoteSmoothingRate",
+]);
+const runtimeConfigIntegerKeys = new Set([
+  "defaultChunkSize",
+  "defaultChunkGridSize",
+  "defaultTileSize",
+  "keepPaddingChunks",
+  "survivorMaxHearts",
+  "powerupMaxHeld",
+  "losRayRadiusTiles",
+]);
+const runtimeConfigPositiveKeys = new Set([
+  "defaultChunkSize",
+  "defaultChunkGridSize",
+  "defaultTileSize",
+  "survivorMaxHearts",
+  "survivorMovementSpeed",
+  "zombieMovementSpeed",
+  "powerupMaxHeld",
+  "worldSyncMinIntervalMs",
+  "losRayRadiusTiles",
+  "networkBroadcastIntervalMs",
+  "remoteEntityBroadcastIntervalMs",
+  "zombieSelfStateBroadcastIntervalMs",
+  "remoteSmoothingRate",
+]);
+const runtimeConfigFractionKeys = new Set([
+  "zombieSpawnScreenFractionMin",
+  "zombieSpawnScreenFractionMax",
+  "movableZoneFraction",
+  "entitySizeTileFraction",
+  "survivorContactTileFraction",
+  "powerupPickupTileFraction",
+  "zombieSlowMultiplier",
+]);
+const runtimeConfigStringKeys = new Set([
+  "powerupActivationKey",
+  "powerupTypePushback",
+  "powerupTypeSlow",
+  "powerupTypeSpeed",
+  "powerupTypeShield",
+]);
 let zombieSequence = 0;
 
 function isPlayerRole(value: unknown): value is PlayerRole {
@@ -517,6 +604,61 @@ function isSyncPauseStateRequest(message: Record<string, unknown>): message is S
   return true;
 }
 
+function isRuntimeConfigChanges(value: unknown): value is Record<string, number | string> {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  const entries = Object.entries(value);
+
+  if (entries.length > runtimeConfigNumericKeys.size + runtimeConfigStringKeys.size) {
+    return false;
+  }
+
+  for (const [key, setting] of entries) {
+    if (runtimeConfigNumericKeys.has(key)) {
+      if (typeof setting !== "number" || !Number.isFinite(setting) || setting < 0 || setting > 1000000) {
+        return false;
+      }
+
+      if (runtimeConfigIntegerKeys.has(key) && !Number.isInteger(setting)) {
+        return false;
+      }
+
+      if (runtimeConfigPositiveKeys.has(key) && setting <= 0) {
+        return false;
+      }
+
+      if (runtimeConfigFractionKeys.has(key) && setting > 1) {
+        return false;
+      }
+
+      if (key === "wallDensityPercent" && setting > 100) {
+        return false;
+      }
+
+      continue;
+    }
+
+    if (
+      !runtimeConfigStringKeys.has(key) ||
+      typeof setting !== "string" ||
+      setting.length === 0 ||
+      setting.length > 32
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isSyncRuntimeConfigRequest(
+  message: Record<string, unknown>,
+): message is SyncRuntimeConfigRequest {
+  return message.type === "syncRuntimeConfig" && isRuntimeConfigChanges(message.changes);
+}
+
 function parseClientMessage(data: RawData): ClientMessage | null {
   const rawText = parseRawData(data);
   let message: unknown;
@@ -568,6 +710,10 @@ function parseClientMessage(data: RawData): ClientMessage | null {
   }
 
   if (isSyncPauseStateRequest(message)) {
+    return message;
+  }
+
+  if (isSyncRuntimeConfigRequest(message)) {
     return message;
   }
 
@@ -636,6 +782,7 @@ function destroyRoom(joinCode: string): void {
   roomEntitySnapshots.delete(joinCode);
   roomZombieSelfSnapshots.delete(joinCode);
   roomPauseStates.delete(joinCode);
+  roomRuntimeConfigSnapshots.delete(joinCode);
   deleteRoom(joinCode);
 
   if (!connections) {
@@ -930,9 +1077,14 @@ export function attachRoomWebSocketHandlers(webSocketServer: WebSocketServer): v
           announceExistingZombiesToHost(room.joinCode);
         } else if (zombieId) {
           notifyHostZombieJoined(room.joinCode, zombieId);
+          const runtimeConfigSnapshot = roomRuntimeConfigSnapshots.get(room.joinCode);
           const entitySnapshot = roomEntitySnapshots.get(room.joinCode);
           const selfSnapshot = roomZombieSelfSnapshots.get(room.joinCode)?.get(zombieId);
           const paused = roomPauseStates.get(room.joinCode);
+
+          if (runtimeConfigSnapshot) {
+            sendToSocket(socket, runtimeConfigSnapshot);
+          }
 
           if (entitySnapshot) {
             sendToSocket(socket, entitySnapshot);
@@ -1041,6 +1193,20 @@ export function attachRoomWebSocketHandlers(webSocketServer: WebSocketServer): v
           paused: request.paused,
           reason: request.reason ?? "manual",
         }));
+        return;
+      }
+
+      if (request.type === "syncRuntimeConfig") {
+        if (joinedRole !== "survivor") {
+          return;
+        }
+
+        const runtimeConfigMessage = JSON.stringify({
+          type: "runtimeConfigState",
+          changes: request.changes,
+        });
+        roomRuntimeConfigSnapshots.set(joinedRoom.joinCode, runtimeConfigMessage);
+        broadcastToRoom(joinedRoom.joinCode, runtimeConfigMessage);
         return;
       }
 

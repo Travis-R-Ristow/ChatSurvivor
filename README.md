@@ -32,6 +32,7 @@ The WebSocket endpoint is available at `ws://localhost:3000/ws`.
 - Main menu renders a slow-moving, greyed map backdrop with centered role cards and a short gameplay overview section; players can drag/flick the backdrop for a small easter egg pan effect.
 - A dedicated `/info.html` page explains host-side modding and authority/anti-cheat flow for both quick human reading and detailed creator/agent implementation guidance.
 - Modders can tune one config surface in `public/game/mod-config.js` and optionally wire runtime callbacks via `window.ChatSurvivorsModHooks` signals.
+- Survivor hosts send changed mod values to zombie clients when the room starts and when players join. While paused, the host can resend config and authoritative state with **Resync Clients & Mods**.
 - Only the survivor can pause or resume a match; host window blur auto-pauses for all players.
 - Shield power-up lasts 3 seconds, continuously repels nearby zombies, prevents survivor contact damage, and is visible to all players.
 - Pushback power-up now emits a short visible pulse to all players, and power-up inventory slots include icon glyphs in addition to color.

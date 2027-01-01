@@ -46,6 +46,9 @@
           <li>
             <strong>Quick reload habit:</strong> many modders tap <strong>F12</strong> to open DevTools, then <strong>F12</strong> again to close and return to gameplay after verifying overrides.
           </li>
+          <li>
+            <strong>Client sync:</strong> the host sends changed runtime config values when the room starts and whenever a zombie joins. If an in-memory mod value changes later, pause as the host and select <strong>Resync Clients &amp; Mods</strong>.
+          </li>
         </ol>
       </section>
 
@@ -60,6 +63,9 @@
           </li>
           <li>
             <strong>Zombies do not need host mods installed:</strong> they join normally and consume streamed authority state.
+          </li>
+          <li>
+            <strong>Host config wins in multiplayer:</strong> zombie prediction resets to vanilla and then applies the host's changed values, preventing mismatched local zombie-speed mods from causing persistent rubber-banding.
           </li>
         </ul>
         <aside class="info-boundary">

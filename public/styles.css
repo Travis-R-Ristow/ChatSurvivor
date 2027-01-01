@@ -556,6 +556,26 @@ body.info-body {
   line-height: 1.45;
 }
 
+.pause-resync-button {
+  min-width: 220px;
+  min-height: 44px;
+  padding: 0 24px;
+  border: 1px solid #60a5fa;
+  border-radius: 8px;
+  background: rgb(30 64 175 / 72%);
+  color: #dbeafe;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pause-resync-button:hover,
+.pause-resync-button:focus-visible {
+  border-color: #93c5fd;
+  color: #ffffff;
+  outline: none;
+}
+
 .pause-leave-button {
   min-width: 220px;
   min-height: 44px;

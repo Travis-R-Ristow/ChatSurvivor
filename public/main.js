@@ -25,7 +25,10 @@ import {
   SURVIVOR_SPEED_BOOST_MULTIPLIER,
   ZOMBIE_SELF_STATE_BROADCAST_INTERVAL_MS,
   ZOMBIE_MOVEMENT_SPEED,
-  ZOMBIE_SLOW_MULTIPLIER
+  ZOMBIE_SLOW_MULTIPLIER,
+  applyModRuntimeChanges,
+  createModRuntimeChanges,
+  refreshModRuntimeFromLocalConfig
 } from './game/constants.js';
 import {
   createWorldModel,
@@ -84,6 +87,7 @@ const pauseOverlay = document.querySelector('#pause-overlay');
 const pauseTitle = document.querySelector('#pause-title');
 const pauseSubtitle = document.querySelector('#pause-subtitle');
 const pauseResumeButton = document.querySelector('#pause-resume-button');
+const pauseResyncButton = document.querySelector('#pause-resync-button');
 const pauseLeaveButton = document.querySelector('#pause-leave-button');
 const pauseToggleButton = document.querySelector('#pause-toggle-button');
 const feedbackLoadingIndicator = document.querySelector('#feedback-loading-indicator');
@@ -94,6 +98,7 @@ const pauseUiElements = {
   pauseTitle,
   pauseSubtitle,
   pauseResumeButton,
+  pauseResyncButton,
   pauseLeaveButton,
   pauseToggleButton
 };
@@ -427,6 +432,25 @@ function sendZombieInputSample(inputX, inputY, inputSequence) {
       inputX,
       inputY,
       inputSequence
+    })
+  );
+  return true;
+}
+
+function sendRuntimeConfigState() {
+  if (!activeSocket || activeSocket.readyState !== WebSocket.OPEN) {
+    return false;
+  }
+
+  if (activeRole !== 'survivor') {
+    return false;
+  }
+
+  refreshModRuntimeFromLocalConfig();
+  activeSocket.send(
+    JSON.stringify({
+      type: 'syncRuntimeConfig',
+      changes: createModRuntimeChanges()
     })
   );
   return true;
@@ -828,6 +852,7 @@ function handleRoomJoinedMessage(message) {
   }
 
   sendWorldSync(true);
+  sendRuntimeConfigState();
   sendSurvivorState(true);
   sendZombieSelfStates(true);
   emitModHook('onRoomJoined', {
@@ -871,6 +896,20 @@ function handleZombieSelfStateMessage(message) {
       blendDurationSeconds: 0.16
     }
   );
+}
+
+function handleRuntimeConfigStateMessage(message) {
+  if (activeRole !== 'zombie') {
+    return;
+  }
+
+  try {
+    applyModRuntimeChanges(message.changes);
+    localZombie.clearPendingInputs();
+  } catch (error) {
+    console.error('Invalid host mod configuration', error);
+    showGameToast('Host mod configuration was invalid. Reconnect or ask the host to resync.', 'error', 5200);
+  }
 }
 
 function handleZombieJoinedMessage(message) {
@@ -945,7 +984,8 @@ const socketMessageHandlers = {
   },
   zombieJoined: handleZombieJoinedMessage,
   zombieLeft: handleZombieLeftMessage,
-  zombieInput: handleZombieInputMessage
+  zombieInput: handleZombieInputMessage,
+  runtimeConfigState: handleRuntimeConfigStateMessage
 };
 
 function connectRoom(joinCode, role, survivorAuthToken) {
@@ -1618,6 +1658,25 @@ pauseResumeButton.addEventListener('click', () => {
 
   toggleHostPause();
 });
+
+if (pauseResyncButton) {
+  pauseResyncButton.addEventListener('click', () => {
+    if (gameState !== GAME_STATE_IN_GAME || !isPaused || activeRole !== 'survivor') {
+      return;
+    }
+
+    if (!sendRuntimeConfigState()) {
+      showError('Could not resync mods');
+      return;
+    }
+
+    sendWorldSync(true);
+    sendSurvivorState(true);
+    sendEntities(true);
+    sendZombieSelfStates(true);
+    showGameToast('Clients and mod settings resynced.', 'info', 3200);
+  });
+}
 
 if (pauseLeaveButton) {
   pauseLeaveButton.addEventListener('click', () => {
