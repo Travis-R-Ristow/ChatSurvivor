@@ -3,10 +3,12 @@ import {
   POWERUP_MAX_HELD,
   POWERUP_PICKUP_TILE_FRACTION,
   POWERUP_SLOW_MS,
+  POWERUP_SHIELD_MS,
   POWERUP_SPAWN_MAX_MS,
   POWERUP_SPAWN_MIN_MS,
   POWERUP_SPEED_BOOST_MS,
   POWERUP_TYPE_PUSHBACK,
+  POWERUP_TYPE_SHIELD,
   POWERUP_TYPE_SLOW,
   POWERUP_TYPE_SPEED,
 } from "./constants.js";
@@ -17,13 +19,24 @@ const POWERUP_DEFINITIONS = {
   [POWERUP_TYPE_PUSHBACK]: { durationMs: 0 },
   [POWERUP_TYPE_SLOW]: { durationMs: POWERUP_SLOW_MS },
   [POWERUP_TYPE_SPEED]: { durationMs: POWERUP_SPEED_BOOST_MS },
+  [POWERUP_TYPE_SHIELD]: { durationMs: POWERUP_SHIELD_MS },
 };
 
 const POWERUP_TYPE_IDS = Object.keys(POWERUP_DEFINITIONS);
 
-function randomPowerUpType() {
-  const index = Math.floor(Math.random() * POWERUP_TYPE_IDS.length);
-  return POWERUP_TYPE_IDS[index];
+function createShuffledPowerUpIds() {
+  const shuffled = [...POWERUP_TYPE_IDS];
+  let index = shuffled.length - 1;
+
+  while (index > 0) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    const value = shuffled[index];
+    shuffled[index] = shuffled[swapIndex];
+    shuffled[swapIndex] = value;
+    index -= 1;
+  }
+
+  return shuffled;
 }
 
 function randomSpawnInterval() {
@@ -53,13 +66,23 @@ function findVisibleOpenTile(model, centerX, centerY, viewportWidth, viewportHei
 export function createPowerUpManager() {
   let groundPowerUp = null;
   let nextSpawnAt = 0;
+  let spawnBag = [];
   const inventory = [];
   const activeEffects = new Map();
+
+  function getNextPowerUpType() {
+    if (spawnBag.length === 0) {
+      spawnBag = createShuffledPowerUpIds();
+    }
+
+    return spawnBag.pop();
+  }
 
   function start(now) {
     groundPowerUp = null;
     inventory.length = 0;
     activeEffects.clear();
+    spawnBag = [];
     nextSpawnAt = now + randomSpawnInterval();
   }
 
@@ -67,6 +90,7 @@ export function createPowerUpManager() {
     groundPowerUp = null;
     inventory.length = 0;
     activeEffects.clear();
+    spawnBag = [];
     nextSpawnAt = 0;
   }
 
@@ -95,7 +119,7 @@ export function createPowerUpManager() {
         const spot = findVisibleOpenTile(model, model.cameraX, model.cameraY, viewportWidth, viewportHeight);
 
         if (spot) {
-          groundPowerUp = { x: spot.x, y: spot.y, type: randomPowerUpType() };
+          groundPowerUp = { x: spot.x, y: spot.y, type: getNextPowerUpType() };
         }
       }
 

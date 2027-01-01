@@ -57,6 +57,7 @@ export function createZombieManager() {
       y: position.y,
       inputX: 0,
       inputY: 0,
+      lastProcessedInputSequence: 0,
     });
   }
 
@@ -64,7 +65,7 @@ export function createZombieManager() {
     zombies.delete(zombieId);
   }
 
-  function setInput(zombieId, inputX, inputY) {
+  function setInput(zombieId, inputX, inputY, inputSequence) {
     const zombie = zombies.get(zombieId);
 
     if (!zombie) {
@@ -73,6 +74,10 @@ export function createZombieManager() {
 
     zombie.inputX = inputX;
     zombie.inputY = inputY;
+
+    if (typeof inputSequence === "number" && Number.isInteger(inputSequence) && inputSequence > 0) {
+      zombie.lastProcessedInputSequence = inputSequence;
+    }
   }
 
   function integrate(model, deltaSeconds, survivorWorldX, survivorWorldY, slowActive) {
@@ -128,11 +133,69 @@ export function createZombieManager() {
     }
   }
 
+  function pushToRadiusFrom(model, originX, originY, radius, targetDistance) {
+    const stepSize = model.tileSize * PUSH_STEP_TILE_FRACTION;
+
+    for (const zombie of zombies.values()) {
+      const offsetX = zombie.x - originX;
+      const offsetY = zombie.y - originY;
+      const offsetDistance = Math.hypot(offsetX, offsetY);
+
+      if (offsetDistance === 0 || offsetDistance > radius) {
+        continue;
+      }
+
+      const desiredDistance = Math.max(offsetDistance, targetDistance);
+      let remaining = desiredDistance - offsetDistance;
+
+      if (remaining <= 0) {
+        continue;
+      }
+
+      const directionX = offsetX / offsetDistance;
+      const directionY = offsetY / offsetDistance;
+
+      while (remaining > 0) {
+        const stepDistance = Math.min(stepSize, remaining);
+        const moved = moveWithCollision(
+          model,
+          zombie.x,
+          zombie.y,
+          directionX * stepDistance,
+          directionY * stepDistance,
+        );
+
+        if (moved.x === zombie.x && moved.y === zombie.y) {
+          break;
+        }
+
+        zombie.x = moved.x;
+        zombie.y = moved.y;
+        remaining -= stepDistance;
+      }
+    }
+  }
+
   function snapshot() {
     const entities = [];
 
     for (const [zombieId, zombie] of zombies) {
       entities.push({ id: zombieId, x: zombie.x, y: zombie.y });
+    }
+
+    return entities;
+  }
+
+  function snapshotWithProcessedInputs() {
+    const entities = [];
+
+    for (const [zombieId, zombie] of zombies) {
+      entities.push({
+        id: zombieId,
+        x: zombie.x,
+        y: zombie.y,
+        lastProcessedInputSequence: zombie.lastProcessedInputSequence,
+      });
     }
 
     return entities;
@@ -152,7 +215,9 @@ export function createZombieManager() {
     setInput,
     integrate,
     pushAwayFrom,
+    pushToRadiusFrom,
     snapshot,
+    snapshotWithProcessedInputs,
     hasZombies,
     clear,
   };

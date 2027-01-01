@@ -1,70 +1,141 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Chat Survivors</title>
-    <link rel="stylesheet" href="/styles.css">
+    <link rel="icon" type="image/png" href="/images/favicon.png" />
+    <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-      <main class="game-shell">
-        <canvas id="game" aria-label="Chat Survivors game canvas"></canvas>
+    <main class="game-shell">
+      <canvas id="game" aria-label="Chat Survivors game canvas"></canvas>
 
-        <div id="room-code" class="room-code" aria-live="polite" hidden>
-          <span class="room-code-label">Join Code</span>
-          <span id="room-code-value" class="room-code-value">------</span>
-        </div>
-
-        <div id="hearts" class="hearts" aria-label="Survivor health" hidden>
-          <span class="heart">&#9829;</span>
-          <span class="heart">&#9829;</span>
-          <span class="heart">&#9829;</span>
-        </div>
-
-        <div id="powerups" class="powerups" aria-label="Survivor power-ups" hidden>
-          <span class="powerup-slot"></span>
-          <span class="powerup-slot"></span>
-        </div>
-
-        <div id="effects" class="effects" aria-label="Active power-up effects" hidden>
-          <div class="effect-timer" data-effect="speed" hidden>
-            <span class="effect-label">Speed</span>
-            <div class="effect-bar"><div class="effect-bar-fill"></div></div>
-          </div>
-          <div class="effect-timer" data-effect="slow" hidden>
-            <span class="effect-label">Slow</span>
-            <div class="effect-bar"><div class="effect-bar-fill"></div></div>
-          </div>
-        </div>
-
-        <section id="game-over" class="game-over" aria-live="assertive" hidden>
-          <h1 id="game-over-title" class="game-over-title"></h1>
-          <p id="game-over-subtitle" class="game-over-subtitle"></p>
-          <button id="game-over-back" class="primary-button" type="button">Back to Menu</button>
-        </section>
-
-        <section id="main-menu" class="main-menu" aria-label="Game menu">
-          <button id="survivor-button" class="menu-card" type="button">
-            <span class="menu-card-title">Survivor</span>
-            <span class="menu-card-description">Start new game</span>
+      <div id="room-code" class="room-code" aria-live="polite" hidden>
+        <span id="room-code-label" class="room-code-label">Join Code</span>
+        <span id="room-code-value" class="room-code-value">------</span>
+        <div class="room-code-actions" aria-label="Join code actions">
+          <button
+            id="copy-code-button"
+            class="room-code-action"
+            type="button"
+            aria-label="Copy join code"
+            title="Copy join code"
+          >
+            ⧉
           </button>
-
-          <button id="zombie-button" class="menu-card" type="button">
-            <span class="menu-card-title">Zombie</span>
-            <span class="menu-card-description">Join game</span>
+          <button
+            id="share-link-button"
+            class="room-code-action"
+            type="button"
+            aria-label="Copy zombie share link"
+            title="Copy zombie share link"
+          >
+            🔗
           </button>
+        </div>
+      </div>
 
-          <p id="menu-status" class="menu-status" role="alert" hidden></p>
-        </section>
+      <div id="hearts" class="hearts" aria-label="Survivor health" hidden>
+        <span class="heart">&#9829;</span>
+        <span class="heart">&#9829;</span>
+        <span class="heart">&#9829;</span>
+      </div>
 
-        <section id="zombie-lobby" class="lobby-panel" aria-labelledby="zombie-lobby-title" hidden>
-          <h1 id="zombie-lobby-title">Join Game</h1>
-          <label for="join-code-input">Join Code</label>
-          <input id="join-code-input" name="join-code" inputmode="numeric" autocomplete="off" maxlength="6">
-          <button id="join-button" class="primary-button" type="button">Join</button>
-          <button id="zombie-back-button" class="text-button" type="button">Back</button>
-        </section>
-      </main>
+      <div
+        id="powerups"
+        class="powerups"
+        aria-label="Survivor power-ups"
+        hidden
+      >
+        <span class="powerup-slot"></span>
+        <span class="powerup-slot"></span>
+      </div>
+
+      <div
+        id="effects"
+        class="effects"
+        aria-label="Active power-up effects"
+        hidden
+      >
+        <div class="effect-timer" data-effect="speed" hidden>
+          <span class="effect-label">Speed</span>
+          <div class="effect-bar"><div class="effect-bar-fill"></div></div>
+        </div>
+        <div class="effect-timer" data-effect="slow" hidden>
+          <span class="effect-label">Slow</span>
+          <div class="effect-bar"><div class="effect-bar-fill"></div></div>
+        </div>
+        <div class="effect-timer" data-effect="shield" hidden>
+          <span class="effect-label">Shield</span>
+          <div class="effect-bar"><div class="effect-bar-fill"></div></div>
+        </div>
+      </div>
+
+      <section id="game-over" class="game-over" aria-live="assertive" hidden>
+        <h1 id="game-over-title" class="game-over-title"></h1>
+        <p id="game-over-subtitle" class="game-over-subtitle"></p>
+        <button id="game-over-back" class="primary-button" type="button">
+          Back to Menu
+        </button>
+      </section>
+
+      <section id="pause-overlay" class="pause-overlay" aria-live="polite" hidden>
+        <h1 id="pause-title" class="pause-title">Paused</h1>
+        <p id="pause-subtitle" class="pause-subtitle"></p>
+        <button id="pause-resume-button" class="primary-button" type="button" hidden>
+          Resume
+        </button>
+      </section>
+
+      <button
+        id="pause-toggle-button"
+        class="pause-toggle-button"
+        type="button"
+        aria-label="Pause game"
+        title="Pause game"
+        hidden
+      >
+        ⏸
+      </button>
+
+      <section id="main-menu" class="main-menu" aria-label="Game menu">
+        <button id="survivor-button" class="menu-card" type="button">
+          <span class="menu-card-title">Survivor</span>
+          <span class="menu-card-description">Start new game</span>
+        </button>
+
+        <button id="zombie-button" class="menu-card" type="button">
+          <span class="menu-card-title">Zombie</span>
+          <span class="menu-card-description">Join game</span>
+        </button>
+
+        <p id="menu-status" class="menu-status" role="alert" hidden></p>
+      </section>
+
+      <section
+        id="zombie-lobby"
+        class="lobby-panel"
+        aria-labelledby="zombie-lobby-title"
+        hidden
+      >
+        <h1 id="zombie-lobby-title">Join Game</h1>
+        <label for="join-code-input">Join Code</label>
+        <input
+          id="join-code-input"
+          name="join-code"
+          inputmode="numeric"
+          autocomplete="off"
+          maxlength="6"
+        />
+        <button id="join-button" class="primary-button" type="button">
+          Join
+        </button>
+        <button id="zombie-back-button" class="text-button" type="button">
+          Back
+        </button>
+      </section>
+    </main>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

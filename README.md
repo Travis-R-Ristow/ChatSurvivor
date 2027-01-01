@@ -1,5 +1,9 @@
 # Chat Survivors
 
+<p align="center">
+  <img src="./public/images/logo.jpg" alt="Chat Survivors logo" />
+</p>
+
 Chat Survivors is a hosted game that uses WebGL for rendering and WebSockets for real-time communication.
 
 ## Development
@@ -22,7 +26,17 @@ The WebSocket endpoint is available at `ws://localhost:3000/ws`.
 - The survivor sends world chunk upserts/removals to the server over WebSocket.
 - The survivor also streams survivor position state so zombie clients follow authoritative survivor movement.
 - The server stores and relays the world state to all clients in the room.
-- Chunk cleanup uses an 8000ms dead timer from survivor-side world management.
+- Zombie clients predict their own movement locally and only use host snapshots for initial spawn, remote zombies, and game-state changes.
+- Survivor relays remote zombie positions at 30Hz, while each zombie receives its own authoritative reconciliation state at 60Hz.
+- Survivors can copy the six-digit room code or copy a zombie auto-join link from the in-game join code HUD.
+- Only the survivor can pause or resume a match; host window blur auto-pauses for all players.
+- Shield power-up lasts 3 seconds, continuously repels nearby zombies, prevents survivor contact damage, and is visible to all players.
+- Pushback power-up now emits a short visible pulse to all players, and power-up inventory slots include icon glyphs in addition to color.
+- Slow power-up applies only to zombies inside survivor AoE and now shows a shared AoE visual around the survivor.
+- Speed power-up shows a shared visual aura around the survivor while active.
+- Shield visual is an octagon matching shield size; pushback visual is an expanding circle matching pushback range.
+- Pushback now moves zombies toward the pushback ring boundary (not far beyond it), and power-up spawns rotate through all types before repeating.
+- Chunk cleanup uses a 7000ms dead timer from survivor-side world management.
 - Survivor movement uses WASD/arrow keys with a 15% center zone before camera scrolling.
 - Visibility uses hard line-of-sight ray casting with wall blocking and no fog memory outside current sight.
 

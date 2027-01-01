@@ -1,4 +1,9 @@
-import { ENTITY_SIZE_TILE_FRACTION } from "./constants.js";
+import {
+  ENTITY_SIZE_TILE_FRACTION,
+  POWERUP_PUSHBACK_RADIUS,
+  POWERUP_SHIELD_RADIUS,
+  POWERUP_SLOW_RADIUS,
+} from "./constants.js";
 
 const OPEN_SPACE_COLOR = [0.11, 0.13, 0.17];
 const BLOCKED_SPACE_COLOR = [0.33, 0.38, 0.47];
@@ -8,9 +13,14 @@ const POWERUP_COLORS = {
   pushback: [0.98, 0.45, 0.10],
   slow: [0.23, 0.51, 0.96],
   speed: [0.92, 0.70, 0.05],
+  shield: [0.66, 0.33, 0.97],
 };
 const POWERUP_DEFAULT_COLOR = [0.98, 0.70, 0.13];
 const SELF_HIGHLIGHT_COLOR = [0.98, 0.98, 1.0];
+const SHIELD_RING_COLOR = [0.66, 0.33, 0.97];
+const PUSHBACK_RING_COLOR = [0.98, 0.45, 0.10];
+const SLOW_AOE_RING_COLOR = [0.23, 0.51, 0.96];
+const SPEED_AURA_RING_COLOR = [0.92, 0.70, 0.05];
 
 function resolveEntityColor(entity) {
   if (entity.kind === "survivor") {
@@ -22,6 +32,99 @@ function resolveEntityColor(entity) {
   }
 
   return ZOMBIE_COLOR;
+}
+
+function isFiniteNumber(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function drawPolygonRing(fillRect, height, centerX, centerY, radius, sides, thickness, color) {
+  if (radius <= 0 || sides < 3) {
+    return;
+  }
+
+  const vertices = [];
+  let index = 0;
+
+  while (index < sides) {
+    const angle = -Math.PI / 2 + (index / sides) * Math.PI * 2;
+    vertices.push({
+      x: centerX + Math.cos(angle) * radius,
+      y: centerY + Math.sin(angle) * radius,
+    });
+    index += 1;
+  }
+
+  for (let edgeIndex = 0; edgeIndex < vertices.length; edgeIndex += 1) {
+    const start = vertices[edgeIndex];
+    const end = vertices[(edgeIndex + 1) % vertices.length];
+    const deltaX = end.x - start.x;
+    const deltaY = end.y - start.y;
+    const edgeLength = Math.hypot(deltaX, deltaY);
+    const stepLength = Math.max(2, thickness * 0.9);
+    const steps = Math.max(1, Math.ceil(edgeLength / stepLength));
+    let step = 0;
+
+    while (step <= steps) {
+      const progress = step / steps;
+      const x = start.x + deltaX * progress;
+      const y = start.y + deltaY * progress;
+      fillRect(
+        x - thickness / 2,
+        height - y - thickness / 2,
+        thickness,
+        thickness,
+        color,
+      );
+      step += 1;
+    }
+  }
+
+}
+
+function drawCircularDraftLines(fillRect, height, centerX, centerY, radius, tileSize, color) {
+  if (
+    !isFiniteNumber(centerX) ||
+    !isFiniteNumber(centerY) ||
+    !isFiniteNumber(radius) ||
+    !isFiniteNumber(tileSize) ||
+    radius <= 0 ||
+    tileSize <= 0
+  ) {
+    return;
+  }
+
+  const lineCount = 14;
+  const thickness = Math.max(2, Math.floor(tileSize * 0.06));
+  const lineLength = Math.max(6, Math.floor(tileSize * 0.22));
+  let index = 0;
+
+  while (index < lineCount) {
+    const angle = (index / lineCount) * Math.PI * 2;
+    const x = centerX + Math.cos(angle) * radius;
+    const y = centerY + Math.sin(angle) * radius;
+    const horizontal = Math.abs(Math.cos(angle)) > Math.abs(Math.sin(angle));
+
+    if (horizontal) {
+      fillRect(
+        x - lineLength / 2,
+        height - y - thickness / 2,
+        lineLength,
+        thickness,
+        color,
+      );
+    } else {
+      fillRect(
+        x - thickness / 2,
+        height - y - lineLength / 2,
+        thickness,
+        lineLength,
+        color,
+      );
+    }
+
+    index += 1;
+  }
 }
 
 export function createRenderer(canvas) {
@@ -48,6 +151,17 @@ export function createRenderer(canvas) {
   }
 
   function fillRect(x, y, width, height, color) {
+    if (
+      !isFiniteNumber(x) ||
+      !isFiniteNumber(y) ||
+      !isFiniteNumber(width) ||
+      !isFiniteNumber(height) ||
+      width <= 0 ||
+      height <= 0
+    ) {
+      return;
+    }
+
     context.enable(context.SCISSOR_TEST);
     context.scissor(Math.floor(x), Math.floor(y), Math.ceil(width), Math.ceil(height));
     context.clearColor(color[0], color[1], color[2], 1);
@@ -149,6 +263,71 @@ export function createRenderer(canvas) {
           markerSize,
           color,
         );
+
+        if (entity.kind === "survivor" && entity.shieldActive === true) {
+          const ringRadius = POWERUP_SHIELD_RADIUS;
+          const thickness = Math.max(4, Math.floor(tileSize * 0.1));
+          drawPolygonRing(
+            fillRect,
+            height,
+            screenX,
+            screenY,
+            ringRadius,
+            8,
+            thickness,
+            SHIELD_RING_COLOR,
+          );
+        }
+
+        if (entity.kind === "survivor" && entity.slowAuraActive === true) {
+          const ringRadius = POWERUP_SLOW_RADIUS;
+          const thickness = Math.max(3, Math.floor(tileSize * 0.08));
+          drawPolygonRing(
+            fillRect,
+            height,
+            screenX,
+            screenY,
+            ringRadius,
+            40,
+            thickness,
+            SLOW_AOE_RING_COLOR,
+          );
+        }
+
+        if (entity.kind === "survivor" && entity.speedAuraActive === true) {
+          const ringRadius = markerSize * 0.85 + tileSize * 0.35;
+          drawCircularDraftLines(
+            fillRect,
+            height,
+            screenX,
+            screenY,
+            ringRadius,
+            tileSize,
+            SPEED_AURA_RING_COLOR,
+          );
+        }
+
+        if (
+          entity.kind === "survivor" &&
+          typeof entity.pushbackPulseProgress === "number" &&
+          entity.pushbackPulseProgress > 0
+        ) {
+          const ringRadius = Math.max(
+            markerSize * 0.6,
+            POWERUP_PUSHBACK_RADIUS * entity.pushbackPulseProgress,
+          );
+          const thickness = Math.max(3, Math.floor(tileSize * 0.08));
+          drawPolygonRing(
+            fillRect,
+            height,
+            screenX,
+            screenY,
+            ringRadius,
+            40,
+            thickness,
+            PUSHBACK_RING_COLOR,
+          );
+        }
       }
     },
   };

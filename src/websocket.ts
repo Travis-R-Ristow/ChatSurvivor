@@ -43,18 +43,39 @@ type ZombieEntity = {
   id: string;
   x: number;
   y: number;
+  lastProcessedInputSequence?: number;
 };
 
 type SyncEntitiesRequest = {
   type: "syncEntities";
   entities: ZombieEntity[];
   slowActive: boolean;
+  shieldActive: boolean;
+  speedActive: boolean;
+  pushbackPulseSequence: number;
+};
+
+type ZombieSelfState = {
+  id: string;
+  x: number;
+  y: number;
+  lastProcessedInputSequence: number;
+};
+
+type SyncZombieSelfStatesRequest = {
+  type: "syncZombieSelfStates";
+  states: ZombieSelfState[];
+  slowActive: boolean;
+  shieldActive: boolean;
+  speedActive: boolean;
+  pushbackPulseSequence: number;
 };
 
 type ZombieInputRequest = {
   type: "zombieInput";
   inputX: number;
   inputY: number;
+  inputSequence: number;
 };
 
 type SyncHealthRequest = {
@@ -71,15 +92,23 @@ type SyncInventoryRequest = {
   slots: string[];
 };
 
+type SyncPauseStateRequest = {
+  type: "syncPauseState";
+  paused: boolean;
+  reason?: string;
+};
+
 type ClientMessage =
   | JoinRequest
   | SyncWorldStateRequest
   | SyncSurvivorStateRequest
   | SyncEntitiesRequest
+  | SyncZombieSelfStatesRequest
   | ZombieInputRequest
   | SyncHealthRequest
   | GameOverRequest
-  | SyncInventoryRequest;
+  | SyncInventoryRequest
+  | SyncPauseStateRequest;
 
 const ROOM_NOT_FOUND = "Room not found";
 const INVALID_MESSAGE = "Invalid message";
@@ -95,6 +124,8 @@ const survivorConnectTimeouts = new Map<string, NodeJS.Timeout>();
 const roomHostSockets = new Map<string, WebSocket>();
 const roomZombieSockets = new Map<string, Map<string, WebSocket>>();
 const roomEntitySnapshots = new Map<string, string>();
+const roomZombieSelfSnapshots = new Map<string, Map<string, string>>();
+const roomPauseStates = new Map<string, boolean>();
 let zombieSequence = 0;
 
 function isPlayerRole(value: unknown): value is PlayerRole {
@@ -276,6 +307,46 @@ function isZombieEntity(value: unknown): value is ZombieEntity {
     return false;
   }
 
+  if ("lastProcessedInputSequence" in value) {
+    if (
+      typeof value.lastProcessedInputSequence !== "number" ||
+      Number.isNaN(value.lastProcessedInputSequence) ||
+      !Number.isInteger(value.lastProcessedInputSequence) ||
+      value.lastProcessedInputSequence < 0
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isZombieSelfState(value: unknown): value is ZombieSelfState {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  if (typeof value.id !== "string") {
+    return false;
+  }
+
+  if (typeof value.x !== "number" || Number.isNaN(value.x)) {
+    return false;
+  }
+
+  if (typeof value.y !== "number" || Number.isNaN(value.y)) {
+    return false;
+  }
+
+  if (
+    typeof value.lastProcessedInputSequence !== "number" ||
+    Number.isNaN(value.lastProcessedInputSequence) ||
+    !Number.isInteger(value.lastProcessedInputSequence) ||
+    value.lastProcessedInputSequence < 0
+  ) {
+    return false;
+  }
+
   return true;
 }
 
@@ -298,6 +369,62 @@ function isSyncEntitiesRequest(message: Record<string, unknown>): message is Syn
     return false;
   }
 
+  if (typeof message.shieldActive !== "boolean") {
+    return false;
+  }
+
+  if (typeof message.speedActive !== "boolean") {
+    return false;
+  }
+
+  if (
+    typeof message.pushbackPulseSequence !== "number" ||
+    Number.isNaN(message.pushbackPulseSequence) ||
+    !Number.isInteger(message.pushbackPulseSequence) ||
+    message.pushbackPulseSequence < 0
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+function isSyncZombieSelfStatesRequest(message: Record<string, unknown>): message is SyncZombieSelfStatesRequest {
+  if (message.type !== "syncZombieSelfStates") {
+    return false;
+  }
+
+  if (!Array.isArray(message.states)) {
+    return false;
+  }
+
+  for (const state of message.states) {
+    if (!isZombieSelfState(state)) {
+      return false;
+    }
+  }
+
+  if (typeof message.slowActive !== "boolean") {
+    return false;
+  }
+
+  if (typeof message.shieldActive !== "boolean") {
+    return false;
+  }
+
+  if (typeof message.speedActive !== "boolean") {
+    return false;
+  }
+
+  if (
+    typeof message.pushbackPulseSequence !== "number" ||
+    Number.isNaN(message.pushbackPulseSequence) ||
+    !Number.isInteger(message.pushbackPulseSequence) ||
+    message.pushbackPulseSequence < 0
+  ) {
+    return false;
+  }
+
   return true;
 }
 
@@ -315,6 +442,15 @@ function isZombieInputRequest(message: Record<string, unknown>): message is Zomb
   }
 
   if (!isDirectionValue(message.inputY)) {
+    return false;
+  }
+
+  if (
+    typeof message.inputSequence !== "number" ||
+    Number.isNaN(message.inputSequence) ||
+    !Number.isInteger(message.inputSequence) ||
+    message.inputSequence <= 0
+  ) {
     return false;
   }
 
@@ -355,6 +491,22 @@ function isSyncInventoryRequest(message: Record<string, unknown>): message is Sy
   return true;
 }
 
+function isSyncPauseStateRequest(message: Record<string, unknown>): message is SyncPauseStateRequest {
+  if (message.type !== "syncPauseState") {
+    return false;
+  }
+
+  if (typeof message.paused !== "boolean") {
+    return false;
+  }
+
+  if ("reason" in message && typeof message.reason !== "string") {
+    return false;
+  }
+
+  return true;
+}
+
 function parseClientMessage(data: RawData): ClientMessage | null {
   const rawText = parseRawData(data);
   let message: unknown;
@@ -385,6 +537,10 @@ function parseClientMessage(data: RawData): ClientMessage | null {
     return message;
   }
 
+  if (isSyncZombieSelfStatesRequest(message)) {
+    return message;
+  }
+
   if (isZombieInputRequest(message)) {
     return message;
   }
@@ -398,6 +554,10 @@ function parseClientMessage(data: RawData): ClientMessage | null {
   }
 
   if (isSyncInventoryRequest(message)) {
+    return message;
+  }
+
+  if (isSyncPauseStateRequest(message)) {
     return message;
   }
 
@@ -464,6 +624,8 @@ function destroyRoom(joinCode: string): void {
   roomHostSockets.delete(joinCode);
   roomZombieSockets.delete(joinCode);
   roomEntitySnapshots.delete(joinCode);
+  roomZombieSelfSnapshots.delete(joinCode);
+  roomPauseStates.delete(joinCode);
   deleteRoom(joinCode);
 
   if (!connections) {
@@ -564,6 +726,9 @@ function broadcastEntities(room: Room, request: SyncEntitiesRequest): void {
     type: "entityState",
     entities: request.entities,
     slowActive: request.slowActive,
+    shieldActive: request.shieldActive,
+    speedActive: request.speedActive,
+    pushbackPulseSequence: request.pushbackPulseSequence,
   });
   roomEntitySnapshots.set(room.joinCode, entityMessage);
 
@@ -574,6 +739,40 @@ function broadcastEntities(room: Room, request: SyncEntitiesRequest): void {
 
     connection.send(entityMessage);
   }
+}
+
+function sendZombieSelfStates(room: Room, request: SyncZombieSelfStatesRequest): void {
+  const zombies = roomZombieSockets.get(room.joinCode);
+
+  if (!zombies || zombies.size === 0) {
+    return;
+  }
+
+  const existingSnapshots = roomZombieSelfSnapshots.get(room.joinCode) ?? new Map<string, string>();
+
+  for (const state of request.states) {
+    const zombieSocket = zombies.get(state.id);
+
+    if (!zombieSocket || zombieSocket.readyState !== WebSocket.OPEN) {
+      continue;
+    }
+
+    const selfStateMessage = JSON.stringify({
+      type: "zombieSelfState",
+      zombieId: state.id,
+      x: state.x,
+      y: state.y,
+      lastProcessedInputSequence: state.lastProcessedInputSequence,
+      slowActive: request.slowActive,
+      shieldActive: request.shieldActive,
+      speedActive: request.speedActive,
+      pushbackPulseSequence: request.pushbackPulseSequence,
+    });
+    existingSnapshots.set(state.id, selfStateMessage);
+    zombieSocket.send(selfStateMessage);
+  }
+
+  roomZombieSelfSnapshots.set(room.joinCode, existingSnapshots);
 }
 
 function broadcastWorldState(room: Room, removedChunks: ChunkCoordinate[]): void {
@@ -699,6 +898,7 @@ export function attachRoomWebSocketHandlers(webSocketServer: WebSocketServer): v
         if (request.role === "survivor") {
           cancelSurvivorConnectTimeout(room.joinCode);
           roomHostSockets.set(room.joinCode, socket);
+          roomPauseStates.set(room.joinCode, false);
         } else {
           zombieId = registerZombie(room.joinCode, socket);
         }
@@ -719,9 +919,23 @@ export function attachRoomWebSocketHandlers(webSocketServer: WebSocketServer): v
         } else if (zombieId) {
           notifyHostZombieJoined(room.joinCode, zombieId);
           const entitySnapshot = roomEntitySnapshots.get(room.joinCode);
+          const selfSnapshot = roomZombieSelfSnapshots.get(room.joinCode)?.get(zombieId);
+          const paused = roomPauseStates.get(room.joinCode);
 
           if (entitySnapshot) {
             sendToSocket(socket, entitySnapshot);
+          }
+
+          if (selfSnapshot) {
+            sendToSocket(socket, selfSnapshot);
+          }
+
+          if (paused === true) {
+            sendToSocket(socket, JSON.stringify({
+              type: "pauseState",
+              paused: true,
+              reason: "manual",
+            }));
           }
         }
 
@@ -762,6 +976,15 @@ export function attachRoomWebSocketHandlers(webSocketServer: WebSocketServer): v
         return;
       }
 
+      if (request.type === "syncZombieSelfStates") {
+        if (joinedRole !== "survivor") {
+          return;
+        }
+
+        sendZombieSelfStates(joinedRoom, request);
+        return;
+      }
+
       if (request.type === "syncHealth") {
         if (joinedRole !== "survivor") {
           return;
@@ -795,6 +1018,20 @@ export function attachRoomWebSocketHandlers(webSocketServer: WebSocketServer): v
         return;
       }
 
+      if (request.type === "syncPauseState") {
+        if (joinedRole !== "survivor") {
+          return;
+        }
+
+        roomPauseStates.set(joinedRoom.joinCode, request.paused);
+        broadcastToRoom(joinedRoom.joinCode, JSON.stringify({
+          type: "pauseState",
+          paused: request.paused,
+          reason: request.reason ?? "manual",
+        }));
+        return;
+      }
+
       if (request.type === "zombieInput") {
         if (joinedRole !== "zombie" || !zombieId) {
           return;
@@ -805,6 +1042,7 @@ export function attachRoomWebSocketHandlers(webSocketServer: WebSocketServer): v
           zombieId,
           inputX: request.inputX,
           inputY: request.inputY,
+          inputSequence: request.inputSequence,
         });
         sendToSocket(roomHostSockets.get(joinedRoom.joinCode), inputMessage);
       }

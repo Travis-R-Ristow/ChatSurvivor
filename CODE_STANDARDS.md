@@ -22,22 +22,17 @@
 - **Small files:** Keep files focused and reasonably sized. Split unrelated responsibilities into cohesive modules.
 - **Small methods:** Each method should perform one clear task and remain easy to read end-to-end.
 - **Pride in craftsmanship:** Deliver code we are proud of with clear organization, clear responsibility boundaries, and maintainable design.
+- We want to write code we can be proud of.
 
 ## Control Flow
 
 - Never write a one-line `if` statement.
 - Always use braces for `if`, `else`, `for`, `while`, and `switch` bodies.
-
-```text
-if (condition)
-{
-    action();
-}
-```
+- Be smart about which to use when, never have nested ternary operators or deeply nested control flow.
 
 ## Before Completion
 
-- Verify behavior and edge cases.
+- Verify behavior and edge cases, call out any left over items or concerns.
 - **Explicit errors, no silent failures:** Fail visibly with actionable messages and never ignore possible errors.
 - Run relevant linting, formatting, and build checks.
 - Review the final diff for accidental changes and secrets.
